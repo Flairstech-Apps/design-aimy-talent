@@ -1913,6 +1913,7 @@
        screen somebody outside it opens. */
     if (DESK !== 'omar' && !('as' in over) && !OUTSIDE.some((k) => !!next[k])) next.as = DESK;
     if (!replace) TRAIL = Object.assign({}, S);
+    const was = pageKey(S);
     /* A half-made pass and ticks on another page do not follow you. */
     if (next.req !== S.req || next.cand !== S.cand || next.on !== S.on) { PASSING = null; OUTING = null; WRITING = null; SEL.sourced = {}; }
     S = next;
@@ -1927,10 +1928,26 @@
     if (canvasShown()) closeCanvas();
     byId('ntfBell').setAttribute('aria-expanded', 'false');
     paint();
+    arrive(pageKey(S) !== was);
     byId('pageScroll').scrollTop = 0;
     /* A link to one chapter of the reports lands on it, once; the filters
        after it do not carry it on. */
     if (S.ch) { const k = S.ch; delete S.ch; history.replaceState(null, '', urlOf(S)); toChapter(k, true); }
+  }
+  /* Which page this is, apart from its filters and tabs. */
+  const pageKey = (s) => [s.on, s.req, s.cand, s.acc, s.asmt, s.as].join('|');
+  /* The page arrives instead of swapping in one frame: a new page rises into
+     place, and on any move its cards follow, 30ms apart (talent.css,
+     ARRIVAL). paint() alone, an action's result in place, stays still. */
+  let ARRIVING = null;
+  function arrive(newPage) {
+    const st = byId('wbStage');
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    st.querySelectorAll('.b-qcard').forEach((c, i) => c.style.setProperty('--i', i));
+    st.classList.toggle('t-arrive', !!newPage);
+    st.classList.add('t-deal');
+    clearTimeout(ARRIVING);
+    ARRIVING = setTimeout(() => st.classList.remove('t-deal', 't-arrive'), 600);
   }
   function toChapter(k, now) {
     const t = byId('rpt-' + k);
@@ -11263,6 +11280,8 @@
     cvHide();
     teamsRecs();
     CHAT_Q = {}; CHAT_N = 0;
+    /* A repaint in place never replays an arrival still under way. */
+    byId('wbStage').classList.remove('t-deal', 't-arrive');
     /* Somebody outside the team gets the page alone, with none of the
        product's chrome (the careers page, a profile, a test, a debrief). */
     document.body.classList.toggle('is-portal', outside());
@@ -12347,7 +12366,8 @@
     if (DRAFT && S.on === 'draft' && !S.list && new URLSearchParams(location.search).get('on') !== 'draft') {
       history.pushState(null, '', urlOf(S)); LEAVE = {}; paint(); byId('pageScroll').scrollTop = 0; return;
     }
-    parse(); paint();
+    const was = pageKey(S);
+    parse(); paint(); arrive(pageKey(S) !== was);
   });
 
 

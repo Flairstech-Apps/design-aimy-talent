@@ -237,6 +237,22 @@ div.t-input { border: 1px solid transparent; border-radius: var(--r-md); padding
 .t-reveal.is-revealed > :nth-child(n+6) { transition-delay: calc(var(--stagger) * 5); }
 @keyframes t-reveal-in { from { opacity: 0; filter: blur(var(--reveal-blur)); } to { opacity: 1; filter: blur(0); } }
 
+/* ── ARRIVAL. A page used to swap in a single frame. Now a new page rises
+   into place (Sales's b-surface-in) and its cards follow it, 30ms apart
+   (Sales's b-card-in and b-card-blur, the same split so no card keeps a
+   zero blur). A filter or a tab on the same page re-deals the cards only;
+   a repaint in place (an action's own result) stays still. arrive() in
+   talent.js sets these; the keyframes and timings are bdr.css's. ── */
+#wbStage.t-deal.t-arrive > * { animation: b-surface-in var(--t-settle) var(--ease-out) both; }
+#wbStage.t-deal .b-qcard {
+  animation: b-card-in var(--t-settle) var(--ease-out) both,
+             b-card-blur var(--t-settle) var(--ease-out);
+  animation-delay: calc(min(var(--i, 0), 8) * 30ms);
+}
+@media (prefers-reduced-motion: reduce) {
+  #wbStage.t-deal.t-arrive > *, #wbStage.t-deal .b-qcard { animation: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .t-input { animation: none !important; transform: none !important; }
   .t-shimmer::before { animation: none !important; }
