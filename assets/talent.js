@@ -3044,11 +3044,11 @@
         const lead = !txt ? '' : '<span><b>' + esc(cut ? txt.slice(0, cut) : txt) + '</b>' + (cut ? esc(txt.slice(cut)) : '') + '</span>';
         return txt || ndg ? '<p class="b-qcard-where t-cnow">' + lead + ndg + '</p>' : '';
       })() +
-      /* How fresh AiMY's read is (AIMY-2900): checked in an interview, or the CV's date. */
-      (isClient() ? '' : (function () { const fr = freshSay(c); return '<p class="b-qcard-where t-fresh is-' + fr.tone + '"><span class="b-fact">' + svg('clock') + '<span>' + esc(fr.t) + '</span></span></p>'; })()) +
       '</div>' +
-      whySay(c) +
-      (isClient() || UI.read ? '' : gapLines(c) + whyMore(c)) +
+      /* AiMY's next question, then the must-haves counted (30 Nov, style 10). While AiMY
+         reads, or when it cannot, the card says so instead. A client keeps
+         AiMY's sentence: the counts carry our own interviews' doubts. */
+      (isClient() || UI.read ? whySay(c) : mustLine(c)) +
       (c.stage === 'sent' || (isClient() && c.exit === 'clientno') ? sendout(c) : '') +
       /* The track sits last, on the card's floor above the foot, so it is at
          the same height on every card in a row (Engy, 6 Nov). */
@@ -3304,6 +3304,24 @@
      insights, not points"). On the cards and the CV on hover, AiMY says
      why they fit in one or two sentences; the profile keeps the labels and
      the line of the CV under each. */
+  /* Mid-sentence, a must-have keeps its capital when it starts with a
+     name (German, NetSuite, SQL); otherwise it goes lower case. */
+  const mustMid = (m) => /^(German|English|Arabic|French|Spanish|Italian)\b|^[A-Z][a-z]+[A-Z]|^[A-Z][A-Z0-9]/.test(m) ? m : m.charAt(0).toLowerCase() + m.slice(1);
+  /* A list whose items carry their own commas is joined with semicolons;
+     one whose items carry their own "and" takes a comma before its last. */
+  const andSay = (l) => l.length < 2 ? l[0] : l.some((x) => x.indexOf(',') >= 0) ? l.slice(0, -1).join('; ') + '; and ' + l[l.length - 1]
+    : l.slice(0, -1).join(', ') + (l.length > 2 && l.some((x) => / and /.test(x)) ? ', and ' : ' and ') + l[l.length - 1];
+  /* A must-have written as a verb ("Reads stack traces") is said as a
+     noun inside AiMY's sentence ("reading stack traces"). */
+  const GERUND = { reads: 'reading', writes: 'writing', runs: 'running', reports: 'reporting', calm: 'staying calm', has: '' };
+  const mustNoun = (m) => m.replace(/^(\w+)\s*/, (w, v) => GERUND[v] == null ? w : GERUND[v] ? GERUND[v] + ' ' : '').replace(/^worked with/, 'work with');
+  /* Short form (Engy, 4 Nov: "make them shorter"): the topic of a
+     must-have without its years, examples or qualifiers, so "2+ years in
+     accounts receivable" is said "accounts receivable" and "NetSuite or a
+     similar ERP" is said "NetSuite". */
+  const mustShort = (m) => mustNoun(m).replace(/^\d+\+ years? (of |in |as (an? )?)?/, '').replace(/\s*\(.*?\)/, '')
+    .replace(/,.*$| or a similar .*$| to read .*$| or above$| engineers build from$| and logs$/, '').replace(/^work with/, 'working with')
+    .replace(/^business analyst$/, 'business analysis').replace(/^collections with overseas clients$/, 'overseas collections').replace(/ and one scripting language$/, ' and scripting');
   /* `tagOnly` gives the verdict's Tag alone, for beside the name (5 Nov). */
   function whySay(c, withFrom, tagOnly) {
     /* WHILE AiMY READS, AND WHEN IT CANNOT (AIMY-2900's loading and error
@@ -3318,25 +3336,8 @@
       '<span class="b-aimy-say"><b>I couldn’t read ' + esc(first(c.name)) + '’s CV.</b> It is a scanned image with no text in it. The rest of the card is right; only my read is missing. ' +
       '<button class="s-inline-btn" type="button" data-read-retry>Try again</button></span></div>';
     const must = reqOf(c).must || [], f = first(c.name);
-    /* Mid-sentence, a must-have keeps its capital when it starts with a
-       name (German, NetSuite, SQL); otherwise it goes lower case. */
-    const mid = (m) => /^(German|English|Arabic|French|Spanish|Italian)\b|^[A-Z][a-z]+[A-Z]|^[A-Z][A-Z0-9]/.test(m) ? m : m.charAt(0).toLowerCase() + m.slice(1);
+    const mid = mustMid, and = andSay, short = mustShort;
     const ev = evNow(c), of = (k) => must.filter((m, i) => ev[i] === k).map(mid);
-    /* A list whose items carry their own commas is joined with semicolons;
-       one whose items carry their own "and" takes a comma before its last. */
-    const and = (l) => l.length < 2 ? l[0] : l.some((x) => x.indexOf(',') >= 0) ? l.slice(0, -1).join('; ') + '; and ' + l[l.length - 1]
-      : l.slice(0, -1).join(', ') + (l.length > 2 && l.some((x) => / and /.test(x)) ? ', and ' : ' and ') + l[l.length - 1];
-    /* A must-have written as a verb ("Reads stack traces") is said as a
-       noun inside AiMY's sentence ("reading stack traces"). */
-    const GERUND = { reads: 'reading', writes: 'writing', runs: 'running', reports: 'reporting', calm: 'staying calm', has: '' };
-    /* Short form (Engy, 4 Nov: "make them shorter"): the topic of a
-       must-have without its years, examples or qualifiers, so "2+ years in
-       accounts receivable" is said "accounts receivable" and "NetSuite or a
-       similar ERP" is said "NetSuite". */
-    const short = (m) => noun(m).replace(/^\d+\+ years? (of |in |as (an? )?)?/, '').replace(/\s*\(.*?\)/, '')
-      .replace(/,.*$| or a similar .*$| to read .*$| or above$| engineers build from$| and logs$/, '').replace(/^work with/, 'working with')
-      .replace(/^business analyst$/, 'business analysis').replace(/^collections with overseas clients$/, 'overseas collections').replace(/ and one scripting language$/, ' and scripting');
-    const noun = (m) => m.replace(/^(\w+)\s*/, (w, v) => GERUND[v] == null ? w : GERUND[v] ? GERUND[v] + ' ' : '').replace(/^worked with/, 'work with');
     const fluent = (m) => (c.langs || []).filter((l) => m.indexOf(l) >= 0)[0];
     /* A language the CV lists but only partly shows is a fluency to check. */
     const met = of('m').map(short), part = of('p').filter((m) => !fluent(m)).map(short), q = reqOf(c);
@@ -3404,56 +3405,97 @@
       (unk ? '<span class="t-why-unk">' + svg('qc', 12) + plural(unk, 'must-have') + ' not known yet, not missing</span>' : '') +
     '</div>';
   }
-  /* ── THE CARD'S REASONING, FINISHED (AIMY-2900) ──────────────────────────
-     The ticket's three tiers, each said in words so colour is never alone:
-     met (a check), partly or not known yet (a dashed ring, a question), and
-     flags (a cross): an interview that found less than the CV says, or
-     fewer years than the must-have asks. "Not known" stays not known; it is
-     never turned into a flag (29 Oct: unknown is not missing). */
-  function lastChecked(c) {
-    return verified(c).reduce((d, x) => x.seen.reduce((e, s) => (e == null || s.day > e ? s.day : e), d), null);
-  }
-  /* How fresh the read is: the latest interview that rated a must-have, or
-     the CV's own date when none has. A CV over six months old says so. */
-  function freshSay(c) {
-    const last = lastChecked(c);
-    if (last != null) return { t: 'Checked in an interview ' + sayWhen(last), tone: 'ok' };
-    const cv = c.applied != null ? c.applied : null;
-    if (cv != null && cv < -180) return { t: 'CV from ' + sayDay(cv) + ', may be out of date', tone: 'warn' };
-    return { t: 'From the CV' + (cv != null ? ' sent ' + sayWhen(cv) : '') + ', not checked in an interview yet', tone: 'neutral' };
-  }
-  function gapsOf(c) {
-    const out = [];
-    verified(c).forEach((x, i) => {
-      if (x.state === 'differs') out.push('the ' + lower(STAGE[x.seen[0].stage].label) + ' found less on “' + x.must + '” than the CV says');
-      else if (c.ev[i] === 'm' && yearsAsked(x.must) > c.years) out.push(plural(c.years, 'year') + ' in all, where “' + x.must + '” asks for ' + yearsAsked(x.must) + '+');
-    });
-    return out;
-  }
-  function gapLines(c) {
-    return gapsOf(c).map((g) => '<p class="t-why-gap">' + svg('x', 14) + '<span><b>Flag</b> · ' + esc(capFirst(g)) + '.</span></p>').join('');
-  }
-  /* Each must-have, opened in place on the card (the ticket's expandable
-     detail, without leaving the results). */
-  const WHY_ROW = {
-    verified: ['okc', 'Confirmed', 'is-ok'], m: ['check', 'On the CV', 'is-ok'], p: ['ring', 'Partly', 'is-part'],
-    differs: ['x', 'Flag', 'is-err'], n: ['qc', 'Not known yet', 'is-unk'],
+  /* ── AiMY'S NEXT QUESTION, THEN THE MUST-HAVES COUNTED (Engy, 30 Nov:
+     style 10 of deliverables/must-have-iterations.html, so AiMY's insight
+     stays out on the card, which was "too cluttered"). AiMY turns the read
+     into the one thing to ask next, with why. Under it, one quiet line
+     counts the must-haves by state, each an icon and a word, and says where
+     the read comes from; it opens on hover and stays while pinned by a
+     press: AiMY's sentence, then each must-have with what it stands on. A
+     doubt is amber with a triangle (19 Nov), never a red cross. This takes
+     the place of the card's sentence, its flag lines, its freshness line
+     and "Each must-have"; the profile keeps the full read. */
+  const MH_ST = {
+    doubt: ['tri', 'Doubt', 'is-doubt'], ok: ['okc', 'Confirmed', 'is-ok'], cv: ['check', 'On the CV', 'is-ok'],
+    part: ['ring', 'Partly', 'is-part'], unk: ['qc', 'Not known yet', 'is-unk'],
   };
-  function whyMore(c) {
-    const open = !!(UI.whyOpen || {})[c.id];
-    const btn = '<button class="s-inline-btn t-why-more" type="button" data-why-more="' + c.id + '" aria-expanded="' + open + '">' +
-      (open ? 'Hide each must-have' : 'Each must-have') + svg(open ? 'up' : 'down', 14) + '</button>';
-    if (!open) return btn;
-    const ev = evNow(c);
-    return btn + '<ul class="t-why-list" aria-label="Each must-have for ' + esc(c.name) + '">' + verified(c).map((x, i) => {
-      const k = x.state === 'verified' ? 'verified' : x.state === 'differs' ? 'differs' : ev[i];
-      const r = WHY_ROW[k], s = x.seen[0];
-      const on = k === 'verified' ? STAGE[s.stage].label + ' with ' + s.by + ', ' + sayWhen(s.day)
-        : k === 'differs' ? 'CV says yes; the ' + lower(STAGE[s.stage].label) + ' found less, ' + sayWhen(s.day)
-        : k === 'n' ? 'The CV is silent on it. Ask them, or check it in the interview.'
-        : cvSays(c, x.must) + (yearsAsked(x.must) > c.years ? '; ' + plural(c.years, 'year') + ' in all' : '');
-      return '<li class="t-why-row ' + r[2] + '">' + svg(r[0], 14) + '<span class="t-why-st">' + r[1] + '</span><span class="t-why-m">' + esc(x.must) + '</span><span class="t-why-on">' + esc(on) + '</span></li>';
-    }).join('') + '</ul>';
+  const MH_ORDER = ['doubt', 'ok', 'cv', 'part', 'unk'];
+  /* Lower case mid-line, but an initialism keeps its capitals (CV, not cV). */
+  const lowFirst = (t) => (/^[A-Z]{2}/.test(t) ? t : t.charAt(0).toLowerCase() + t.slice(1));
+  /* Each must-have's state, what it stands on (on) and, where it is off,
+     why in a few words (why), by the same rules as evNow: the deepest
+     interview that rated it speaks first, then the CV, capped by their
+     years where the must-have asks for more. */
+  function mhRows(c) {
+    return verified(c).map((x, i) => {
+      const s = x.seen[0], st = s ? lower(STAGE[s.stage].label) : '';
+      if (x.state === 'verified') return { m: x.must, k: 'ok', on: 'Confirmed in the ' + st + ' with ' + s.by + ', ' + sayWhen(s.day) + '.' };
+      if (x.state === 'differs') return { m: x.must, k: 'doubt', on: 'The CV says yes; the ' + st + ' found less, ' + sayWhen(s.day) + '.', why: 'the ' + st + ' found less than the CV says' };
+      if (s) {
+        const how = x.state === 'partly' ? 'partly' : 'not shown';
+        return { m: x.must, k: 'part', on: 'The ' + st + ' found it ' + how + ', ' + sayWhen(s.day) + '.', why: 'the ' + st + ' found it ' + how };
+      }
+      const e = c.ev[i], ask = yearsAsked(x.must);
+      if (e === 'm' && ask > c.years) return { m: x.must, k: 'part', on: plural(c.years, 'year') + ' in all on the CV, where ' + ask + '+ are asked.', why: 'the CV shows ' + plural(c.years, 'year') + ' where ' + ask + '+ are asked' };
+      if (e === 'm') return { m: x.must, k: 'cv', on: 'On the CV: ' + cvSays(c, x.must) + '.' };
+      if (e === 'p') return { m: x.must, k: 'part', on: 'Partly on the CV: ' + cvSays(c, x.must) + '.' };
+      return { m: x.must, k: 'unk', on: 'The CV is silent on it. Ask them, or check it in the interview.' };
+    });
+  }
+  /* The next question, in AiMY's voice: a doubt to recheck first, then
+     what the CV is silent on, then what it only partly shows, then what to
+     confirm in the interview. "on" names where the read comes from. */
+  function mhAsk(rows, on) {
+    const On = capFirst(on || 'the CV');
+    const nm = (r) => mustShort(mustMid(r.m)), list = (rs) => '<b>' + esc(andSay(rs.map(nm))) + '</b>';
+    const it = (n) => (n === 1 ? 'it' : n === 2 ? 'both' : 'them');
+    const of = (k) => rows.filter((r) => r.k === k);
+    const d = of('doubt'), u = of('unk'), p = of('part'), cv = of('cv');
+    if (d.length) return 'Recheck ' + list(d) + '. ' + esc(capFirst(d[0].why)) + '.';
+    if (u.length > 2 && u.length >= rows.length - 1) return 'Ask about ' + list(u.slice(0, 1)) + ' first. ' + esc(On) + ' is silent on ' + (u.length === rows.length ? 'all ' + u.length : u.length + ' of the ' + rows.length) + ' must-haves.';
+    if (u.length) return 'Ask about ' + list(u) + '. ' + esc(On) + ' is silent on ' + it(u.length) + '.';
+    const y = p.filter((r) => r.why);
+    if (y.length) return 'Ask about ' + list(y.slice(0, 1)) + '. ' + esc(capFirst(y[0].why)) + '.';
+    if (p.length) return 'Ask about ' + list(p) + '. ' + esc(On) + ' only partly shows ' + it(p.length) + '.';
+    if (cv.length) return 'Confirm ' + list(cv) + ' in the interview. ' + esc(On) + ' shows ' + it(cv.length) + '.';
+    return 'Nothing left to check: all ' + rows.length + ' must-haves are confirmed in interviews.';
+  }
+  /* Where the read comes from: the latest interview that rated a
+     must-have, or the CV's own date. A CV over six months old says so. */
+  function mhFrom(c) {
+    const last = verified(c).reduce((b, x) => x.seen.reduce((y, s) => (!y || s.day > y.day ? s : y), b), null);
+    if (last) return { t: 'From the ' + lower(STAGE[last.stage].label) + ', ' + sayWhen(last.day) };
+    const cv = c.applied;
+    if (cv != null && cv < -180) return { t: 'CV from ' + sayDay(cv) + ', may be out of date', warn: true };
+    return { t: 'From the CV' + (cv != null ? ' sent ' + sayWhen(cv) : '') };
+  }
+  /* The block itself, for any person card: AiMY's question as an AiMY note,
+     then the counted line. "say" is AiMY's full sentence for the detail;
+     "words" renames a state where "On the CV" is not true; "on" is where
+     the read comes from, for the question. */
+  function mhLine(id, rows, from, say, words, on) {
+    const w = (k) => (words && words[k]) || MH_ST[k][1];
+    const n = {};
+    rows.forEach((r) => { n[r.k] = (n[r.k] || 0) + 1; });
+    /* The question already names a doubt, so the count leaves it out. */
+    const counts = MH_ORDER.filter((k) => n[k] && k !== 'doubt').map((k) =>
+      '<span class="t-mh-n ' + MH_ST[k][2] + '">' + svg(MH_ST[k][0], 14) + '<b>' + n[k] + '</b> ' + esc(lowFirst(w(k))) + '</span>').join('');
+    const list = rows.slice().sort((a, b) => MH_ORDER.indexOf(a.k) - MH_ORDER.indexOf(b.k)).map((r) =>
+      '<li class="' + MH_ST[r.k][2] + '">' + svg(MH_ST[r.k][0], 14) + '<span><b>' + esc(r.m) + '</b> · <span class="t-mh-st">' + esc(w(r.k)) + '</span>' +
+      '<span class="t-mh-on">' + esc(r.on) + '</span></span></li>').join('');
+    return aimyNote(mhAsk(rows, on), null, 'AiMY’s next question, from the must-haves') +
+      '<div class="t-mh">' +
+        '<button class="t-mh-line" type="button" data-mh-pin="' + esc(id) + '" aria-expanded="false" aria-describedby="mhPop-' + esc(id) + '">' +
+          counts + '<span class="t-mh-src' + (from.warn ? ' is-warn' : '') + '">' + (counts ? '· ' : '') + esc(lowFirst(from.t)) +
+          '<span class="t-mh-more" aria-hidden="true">' + svg('down', 14) + '</span></span></button>' +
+        '<div class="t-mh-pop" id="mhPop-' + esc(id) + '" role="tooltip">' + (say || '') +
+          '<p class="t-mh-h">' + plural(rows.length, 'must-have') + ' · ' + esc(lowFirst(from.t)) + '</p><ul class="t-mh-list">' + list + '</ul>' +
+          '<p class="t-mh-k">Press the line to keep this open.</p></div>' +
+      '</div>';
+  }
+  const mustLine = (c) => mhLine(c.id, mhRows(c), mhFrom(c), whySay(c));
+  function mhUnpin() {
+    document.querySelectorAll('.t-mh.is-pinned').forEach((b) => { b.classList.remove('is-pinned'); const t = b.querySelector('[data-mh-pin]'); if (t) t.setAttribute('aria-expanded', 'false'); });
   }
   function fitCard(c, v) {
     const q = reqOf(c), works = isRec() || isHR(), asks = c.asks || [];
@@ -7507,13 +7549,19 @@
       '<div class="b-qcard-top"><span class="tc-title s-card-title">' + esc(x.name) + '</span>' + shortRead(x, d.crit, true) + '</div>' +
       '<p class="tc-summary b-qcard-role">' + esc(x.at) + '</p>' +
       '<p class="b-qcard-where">' + fact('job', plural(x.years, 'year')) + fact('pin', x.place) + fact('lang', x.langs.join(', ')) + '</p>' +
-      /* How fresh the read is (AIMY-2900), for the pool and the web alike. */
+      /* AiMY's next question, then the must-haves counted, as on every
+         person card (30 Nov, style 10); where the read comes from closes
+         the line, for the pool and the web alike, and AiMY's sentence opens
+         with the detail. */
       (function () {
-        const t = x.src === 'pool' ? (x.cvDay != null ? (x.cvDay < -180 ? 'CV from ' + sayDay(x.cvDay) + ', may be out of date' : 'CV from ' + sayWhen(x.cvDay) + (/^In progress/.test(x.consent || '') ? ', when they applied' : ', when they applied before')) : '')
-          : x.seen != null ? 'Public page read ' + sayWhen(x.seen) : '';
-        return t ? '<p class="b-qcard-where t-fresh' + (x.cvDay != null && x.cvDay < -180 ? ' is-warn' : '') + '"><span class="b-fact">' + svg('clock') + '<span>' + esc(t) + '</span></span></p>' : '';
+        const pool = x.src === 'pool', on = pool ? 'their CV' : 'their public page';
+        const t = pool ? (x.cvDay != null ? (x.cvDay < -180 ? 'CV from ' + sayDay(x.cvDay) + ', may be out of date' : 'CV from ' + sayWhen(x.cvDay) + (/^In progress/.test(x.consent || '') ? ', when they applied' : ', when they applied before')) : 'From their CV')
+          : x.seen != null ? 'Public page read ' + sayWhen(x.seen) : 'From their public page';
+        const rows = d.crit.map((m, k) => (x.ev[k] === 'm' ? { m: m, k: 'cv', on: 'Shown on ' + on + '.' }
+          : x.ev[k] === 'p' ? { m: m, k: 'part', on: 'Partly shown on ' + on + '.' }
+          : { m: m, k: 'unk', on: capFirst(on) + ' is silent on it. Ask them.' }));
+        return mhLine('f' + (saved ? 's' : '') + x.i, rows, { t: t, warn: pool && x.cvDay != null && x.cvDay < -180 }, shortRead(x, d.crit), pool ? null : { cv: 'On the page' }, on);
       })() +
-      shortRead(x, d.crit) +
       '<p class="b-vfoot">' + esc(x.consent) + (x.email ? (x.emailFrom ? ' Work email from ' + esc(x.emailFrom) + '.' : ' Email on file.') : '') + '</p>' +
       (saved ? '' : '<div class="tc-gov b-qcard-foot"><span></span><button class="filter-chip' + (keep ? ' active' : '') + '" type="button" data-keep="' + x.i + '" aria-pressed="' + keep + '">' + (keep ? svg('check', 12) + 'Keep' : 'Keep') + '</button></div>') +
     '</article>';
@@ -11503,6 +11551,12 @@
     if (at('#railScrim')) { railDrawer(false); return; }
     if (at('.snav-tab-link, .snav-read-act, .rail-doors .b-door')) railDrawer(false);
     if ((el = at('[data-undo]'))) { const u = UNDO; toastGone(); if (u) u(); return; }
+    /* The must-haves' detail (30 Nov): a press on the line pins it open, a
+       press on it again or anywhere else lets it go; inside it, nothing
+       opens the card under it. */
+    if ((el = at('[data-mh-pin]'))) { const box = el.parentElement, on = !box.classList.contains('is-pinned'); mhUnpin(); if (on) { box.classList.add('is-pinned'); el.setAttribute('aria-expanded', 'true'); } return; }
+    if (at('.t-mh-pop')) return;
+    mhUnpin();
     /* ── The canvas ── */
     if (at('#canvasOpen')) { if (canvasShown()) closeCanvas(); else openCanvas(); return; }
     if (at('#peekOpen')) { openCanvas(); return; }
@@ -12180,7 +12234,6 @@
     if ((el = at('[data-rv-save]'))) { rvSave(); return; }
     if ((el = at('[data-rv-clear]'))) { RV.crit = null; RV.res = null; RV.turns.push({ who: 'aimy', html: 'Cleared. Who next?' }); paint(); return; }
     if ((el = at('[data-rv-share]'))) { const p = el.getAttribute('data-rv-share').split('|'); rvShare(p[0], p[1]); return; }
-    if ((el = at('[data-why-more]'))) { const id = el.getAttribute('data-why-more'); UI.whyOpen = UI.whyOpen || {}; UI.whyOpen[id] = !UI.whyOpen[id]; saveUI(); paint(); return; }
     if ((el = at('[data-read-retry]'))) { UI.read = 'loading'; saveUI(); paint(); setTimeout(() => { UI.read = ''; saveUI(); paint(); }, 1600); return; }
     if ((el = at('[data-readset]'))) { UI.read = el.getAttribute('data-readset'); saveUI(); paint(); paintProto(); return; }
     if ((el = at('[data-open]'))) { const p = el.getAttribute('data-open').split(':'); if (p[0] === 'req') go({ req: p[1] }); else if (p[0] === 'cand') go({ cand: p[1] }); else if (p[0] === 'asmt') go({ asmt: p[1] }); return; }
@@ -12355,6 +12408,7 @@
     if (e.target.id === 'liveIn' && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); liveSend(); return; }
     if (e.target.id === 'sessIn' && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sessSendIt(); return; }
     if (e.target.id === 'rvIn' && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (e.target.value.trim()) rvAsk(e.target.value); else shake('wrapRv'); return; }
+    if (e.key === 'Escape' && document.querySelector('.t-mh.is-pinned')) { mhUnpin(); return; }
     if (e.key === 'Escape' && canvasShown()) { closeCanvas(); return; }
     if (CALL && CALL.state === 'ready' && e.key === 'Enter' && !typing && !/button/i.test(e.target.tagName)) { e.preventDefault(); callGo(); return; }
     if (e.key === 'Escape') { closeDial(); document.querySelectorAll('.tel-menu').forEach((m) => { m.hidden = true; }); }

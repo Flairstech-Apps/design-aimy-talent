@@ -1111,26 +1111,55 @@ body.is-portal .aimy-overlay { display: none !important; }
 .t-why-none, .t-why-unk { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-xs); color: var(--d100); }
 .t-why-unk svg { flex: none; color: var(--ink-muted); }
 
-/* ── AIMY-2900: the card's reasoning, finished ── freshness, flags, each
-   must-have opened in place, and the read's loading and error states.
-   Every state is a word as well as a colour. */
-.t-fresh { color: var(--d100); }
-.t-fresh.is-ok svg { color: var(--ok-text, var(--ok)); }
-.t-fresh.is-warn { color: var(--warn-text, var(--warn)); }
-.t-why-gap { display: flex; align-items: flex-start; gap: 6px; margin: 8px 0 0; font-size: var(--fs-xs); line-height: 1.45; color: var(--err-text, var(--err)); }
-.t-why-gap svg { flex: none; margin-top: 2px; }
-.t-why-gap b { font-weight: var(--fw-semibold, 600); }
-.t-why-more { display: inline-flex; align-items: center; gap: 4px; margin-top: 8px; }
-.t-why-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; border-top: 1px solid var(--card-border); padding-top: 8px; }
-.t-why-row { display: grid; grid-template-columns: 14px auto 1fr; column-gap: 6px; row-gap: 2px; align-items: start; font-size: var(--fs-xs); line-height: 1.45; }
-.t-why-row svg { margin-top: 2px; }
-.t-why-st { font-weight: var(--fw-medium); white-space: nowrap; }
-.t-why-m { color: var(--d50); }
-.t-why-on { grid-column: 2 / -1; color: var(--d100); }
-.t-why-row.is-ok svg, .t-why-row.is-ok .t-why-st { color: var(--ok-text, var(--ok)); }
-.t-why-row.is-part svg, .t-why-row.is-part .t-why-st { color: var(--warn-text, var(--warn)); }
-.t-why-row.is-err svg, .t-why-row.is-err .t-why-st { color: var(--err-text, var(--err)); }
-.t-why-row.is-unk svg, .t-why-row.is-unk .t-why-st { color: var(--ink-muted); }
+/* ── AIMY-2900: the card's reasoning is the counted must-have line (30 Nov),
+   then the read's loading and error states after it. */
+
+/* ══ AiMY'S NEXT QUESTION, THEN THE MUST-HAVES COUNTED (30 Nov, style 10) ══
+   AiMY's note asks the one thing to check next. Under it, one quiet line:
+   the counts, each state an icon and a word, then where the read comes
+   from in the facts' grey. The detail hangs under that line, over whatever
+   is below, on hover or focus, and stays while pinned by a press; opening
+   it moves nothing. */
+.b-qcard > .t-mh { margin: 8px 14px 0; }
+/* Find's shortlist card: its consent note sat on the card's edge; it takes the card's 14px like the rest. */
+.b-qcard > .b-vfoot { padding: 12px 14px 0; }
+.t-mh { position: relative; }
+.t-mh-line { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; width: 100%; min-height: 0; padding: 0; border: 0; background: none;
+  font: inherit; font-size: var(--fs-xs); line-height: 1.45; color: var(--d50); text-align: left; cursor: pointer; }
+.t-mh-src { color: var(--ink-muted); }
+.t-mh-src.is-warn { color: var(--warn-text, var(--warn)); }
+.t-mh-n { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.t-mh-n b { font-weight: var(--fw-semibold, 600); font-variant-numeric: tabular-nums; }
+.t-mh-more { display: inline-flex; vertical-align: -3px; margin-left: 4px; color: var(--ink-muted); transition: transform var(--t-fast, .15s) var(--ease-out, ease); }
+.t-mh-line:hover .t-mh-more, .t-mh-line:focus-visible .t-mh-more, .t-mh.is-pinned .t-mh-more { color: var(--accent-text); }
+.t-mh.is-pinned .t-mh-more { transform: rotate(180deg); }
+.t-mh-line:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+.t-mh .is-ok svg, .t-mh .is-ok .t-mh-st { color: var(--ok-text, var(--ok)); }
+.t-mh .is-part svg, .t-mh .is-part .t-mh-st, .t-mh .is-doubt svg, .t-mh .is-doubt .t-mh-st { color: var(--warn-text, var(--warn)); }
+.t-mh-n.is-doubt { color: var(--warn-text, var(--warn)); }
+.t-mh .is-unk svg, .t-mh .is-unk .t-mh-st { color: var(--ink-muted); }
+/* The detail, as the prototype's menus are drawn. A bridge over the gap
+   lets the pointer travel from the line into it. */
+.t-mh-pop { position: absolute; z-index: 30; left: -6px; top: calc(100% + 8px); width: min(330px, calc(100vw - 32px)); padding: 12px 14px;
+  background: var(--card-bg-raised); border: 1px solid var(--card-border-hover); border-radius: 12px; box-shadow: var(--float-shadow);
+  display: grid; gap: 10px; opacity: 0; visibility: hidden; transform: translateY(-4px);
+  transition: opacity var(--t-fast, .15s) var(--ease-out, ease), transform var(--t-fast, .15s) var(--ease-out, ease), visibility var(--t-fast, .15s); }
+.t-mh-pop::before { content: ""; position: absolute; left: 0; right: 0; top: -10px; height: 10px; }
+.t-mh:hover > .t-mh-pop, .t-mh:focus-within > .t-mh-pop, .t-mh.is-pinned > .t-mh-pop { opacity: 1; visibility: visible; transform: none; }
+.b-slot:has(.t-mh:hover, .t-mh:focus-within, .t-mh.is-pinned), .b-qcard:has(.t-mh:hover, .t-mh:focus-within, .t-mh.is-pinned) { position: relative; z-index: 20; }
+/* The card clips to its corners; while its detail is open, the detail may hang past them. */
+.b-qcard:has(.t-mh:hover, .t-mh:focus-within, .t-mh.is-pinned) { overflow: visible; }
+.t-mh-pop .b-aimy.t-fit { margin: 0; }
+.t-mh-h { margin: 0; font-size: 11px; font-weight: var(--fw-semibold, 600); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-muted); }
+.t-mh-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.t-mh-list li { display: grid; grid-template-columns: 14px minmax(0, 1fr); column-gap: 8px; font-size: var(--fs-xs); line-height: 1.45; color: var(--d100); }
+.t-mh-list li svg { margin-top: 2px; }
+.t-mh-list b { color: var(--d50); font-weight: var(--fw-semibold, 600); }
+.t-mh-st { font-weight: var(--fw-semibold, 600); }
+.t-mh-on { display: block; color: var(--ink-muted); }
+.t-mh-k { margin: 0; font-size: 11px; color: var(--ink-muted); }
+.t-mh.is-pinned .t-mh-k { display: none; }
+@media (prefers-reduced-motion: reduce) { .t-mh-pop, .t-mh-more { transition: none; } }
 .t-read-wait .b-aimy-say { display: grid; gap: 6px; width: 100%; }
 .t-skel { display: block; height: 8px; width: 100%; border-radius: 4px; background: linear-gradient(90deg, var(--card-border) 0%, rgba(var(--accent-rgb), 0.18) 50%, var(--card-border) 100%); background-size: 200% 100%; animation: t-skel 1.4s linear infinite; }
 .t-skel.is-short { width: 62%; }
