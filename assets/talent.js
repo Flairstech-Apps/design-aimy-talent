@@ -3470,10 +3470,11 @@
     return { t: 'From the CV' + (cv != null ? ' sent ' + sayWhen(cv) : '') };
   }
   /* The block itself, for any person card: AiMY's question as an AiMY note,
-     then the counted line. "say" is AiMY's full sentence for the detail;
-     "words" renames a state where "On the CV" is not true; "on" is where
-     the read comes from, for the question. */
-  function mhLine(id, rows, from, say, words, on) {
+     then the counted line. The detail holds only the must-haves: AiMY has
+     already spoken on the card (Engy, 30 Nov: its sentence there was
+     deleted). "words" renames a state where "On the CV" is not true; "on"
+     is where the read comes from, for the question. */
+  function mhLine(id, rows, from, words, on) {
     const w = (k) => (words && words[k]) || MH_ST[k][1];
     const n = {};
     rows.forEach((r) => { n[r.k] = (n[r.k] || 0) + 1; });
@@ -3488,12 +3489,12 @@
         '<button class="t-mh-line" type="button" data-mh-pin="' + esc(id) + '" aria-expanded="false" aria-describedby="mhPop-' + esc(id) + '">' +
           counts + '<span class="t-mh-src' + (from.warn ? ' is-warn' : '') + '">' + (counts ? '· ' : '') + esc(lowFirst(from.t)) +
           '<span class="t-mh-more" aria-hidden="true">' + svg('down', 14) + '</span></span></button>' +
-        '<div class="t-mh-pop" id="mhPop-' + esc(id) + '" role="tooltip">' + (say || '') +
+        '<div class="t-mh-pop" id="mhPop-' + esc(id) + '" role="tooltip">' +
           '<p class="t-mh-h">' + plural(rows.length, 'must-have') + ' · ' + esc(lowFirst(from.t)) + '</p><ul class="t-mh-list">' + list + '</ul>' +
           '<p class="t-mh-k">Press the line to keep this open.</p></div>' +
       '</div>';
   }
-  const mustLine = (c) => mhLine(c.id, mhRows(c), mhFrom(c), whySay(c));
+  const mustLine = (c) => mhLine(c.id, mhRows(c), mhFrom(c));
   function mhUnpin() {
     document.querySelectorAll('.t-mh.is-pinned').forEach((b) => { b.classList.remove('is-pinned'); const t = b.querySelector('[data-mh-pin]'); if (t) t.setAttribute('aria-expanded', 'false'); });
   }
@@ -7551,8 +7552,7 @@
       '<p class="b-qcard-where">' + fact('job', plural(x.years, 'year')) + fact('pin', x.place) + fact('lang', x.langs.join(', ')) + '</p>' +
       /* AiMY's next question, then the must-haves counted, as on every
          person card (30 Nov, style 10); where the read comes from closes
-         the line, for the pool and the web alike, and AiMY's sentence opens
-         with the detail. */
+         the line, for the pool and the web alike. */
       (function () {
         const pool = x.src === 'pool', on = pool ? 'their CV' : 'their public page';
         const t = pool ? (x.cvDay != null ? (x.cvDay < -180 ? 'CV from ' + sayDay(x.cvDay) + ', may be out of date' : 'CV from ' + sayWhen(x.cvDay) + (/^In progress/.test(x.consent || '') ? ', when they applied' : ', when they applied before')) : 'From their CV')
@@ -7560,7 +7560,7 @@
         const rows = d.crit.map((m, k) => (x.ev[k] === 'm' ? { m: m, k: 'cv', on: 'Shown on ' + on + '.' }
           : x.ev[k] === 'p' ? { m: m, k: 'part', on: 'Partly shown on ' + on + '.' }
           : { m: m, k: 'unk', on: capFirst(on) + ' is silent on it. Ask them.' }));
-        return mhLine('f' + (saved ? 's' : '') + x.i, rows, { t: t, warn: pool && x.cvDay != null && x.cvDay < -180 }, shortRead(x, d.crit), pool ? null : { cv: 'On the page' }, on);
+        return mhLine('f' + (saved ? 's' : '') + x.i, rows, { t: t, warn: pool && x.cvDay != null && x.cvDay < -180 }, pool ? null : { cv: 'On the page' }, on);
       })() +
       '<p class="b-vfoot">' + esc(x.consent) + (x.email ? (x.emailFrom ? ' Work email from ' + esc(x.emailFrom) + '.' : ' Email on file.') : '') + '</p>' +
       (saved ? '' : '<div class="tc-gov b-qcard-foot"><span></span><button class="filter-chip' + (keep ? ' active' : '') + '" type="button" data-keep="' + x.i + '" aria-pressed="' + keep + '">' + (keep ? svg('check', 12) + 'Keep' : 'Keep') + '</button></div>') +
