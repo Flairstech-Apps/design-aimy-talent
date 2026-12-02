@@ -2844,6 +2844,11 @@ article.b-qcard .b-qcard-role { padding-top: 4px; color: var(--d100); }
    AiMY" under the page's title while a search is on, set off from the
    candidates below by a rule; "Your lists" under the cards. */
 .t-found { margin: 8px 0 24px; padding-bottom: 24px; border-bottom: 1px solid var(--card-border); }
+/* The filters and the two moves share a row; the moves sit on the right and
+   wrap under the chips when the row runs out of room. */
+.t-found-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 10px 0 14px; }
+.t-found-row > .t-rvw-chips, .t-found-row > .t-rvw-bar { margin: 0; }
+.t-found-row > .t-rvw-bar { margin-left: auto; }
 .t-rvw-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
 .t-rvw-chip { display: inline-flex; align-items: center; gap: 6px; }
 .t-rvw-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }

@@ -9811,8 +9811,10 @@
     if (!RV.res) return '';
     const chips = rvLabels(RV.crit).map((l) => '<button class="filter-chip active t-rvw-chip" type="button" data-rv-drop="' + esc(l[0]) + '" aria-label="' + esc((l[0] === 'left' ? 'Switch to ' + (RV.crit.left ? 'people in progress' : 'people who left') : 'Take off ' + l[1])) + '">' + esc(l[1]) + (l[0] === 'left' ? svg('loop', 12) : svg('x', 12)) + '</button>').join('');
     return '<div class="t-found" role="region" aria-label="Found by AiMY"><div class="s-camp-list-head"><h2 class="s-block-h">Found by AiMY</h2><span class="s-block-say">' + plural(RV.res.length, 'person', 'people') + ' · asked in the chat, refined there too</span></div>' +
-      '<div class="b-cuts t-rvw-chips" role="group" aria-label="What AiMY searched for">' + chips + '</div>' +
-      (RV.res.length ? '<div class="t-rvw-bar"><button class="s-insight-lnk primary" type="button" data-rv-save>Save as a list</button><button class="b-ghost" type="button" data-rv-clear>Clear the search</button></div>' +
+      /* The filters on the left, its two moves on the right, in one row (Engy, 2 Dec). */
+      '<div class="t-found-row"><div class="b-cuts t-rvw-chips" role="group" aria-label="What AiMY searched for">' + chips + '</div>' +
+        (RV.res.length ? '<div class="t-rvw-bar"><button class="s-insight-lnk primary" type="button" data-rv-save>Save as a list</button><button class="b-ghost" type="button" data-rv-clear>Clear the search</button></div>' : '') + '</div>' +
+      (RV.res.length ? '' +
         '<div class="b-grid">' + RV.res.slice(0, 12).map((p, i) => '<div class="b-slot">' + candCard(p, i) + '</div>').join('') + '</div>' +
         (RV.res.length > 12 ? '<p class="b-vfoot">' + (RV.res.length - 12) + ' more. Save the list to see everyone, or narrow it in the chat.</p>' : '')
         : '<p class="s-none t-rvw-none">Nobody matches all of these. Take a filter off above, or tell AiMY what to change. <button class="t-inline-link" type="button" data-rv-clear>Clear the search</button></p>') + '</div>';
