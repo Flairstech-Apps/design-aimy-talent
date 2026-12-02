@@ -2839,37 +2839,17 @@ article.b-qcard .b-qcard-role { padding-top: 4px; color: var(--d100); }
   .t-sess-steps li.is-now .t-sess-step-l { display: inline; }
   .t-sess-dock { bottom: 0; padding: 12px 14px; }
 }
-/* ══ THE RECRUITERS VIEW (AIMY-2926) ══════════════════════════════════════
-   The page's blocks on the left, AiMY's chat always open on the right; on a
-   narrow screen the chat follows the results. */
-.t-rvw-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; width: 100%; grid-column: 1 / -1; }
-.t-rvw > .s-block { grid-column: 1 / -1; }
-.t-rvw-chat-h > svg { flex: none; }
-.t-rvw-main { display: grid; gap: 24px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
-.t-rvw-main > .s-block { margin: 0; }
-.t-rvw-chat { position: sticky; top: 12px; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; max-height: calc(100vh - 140px); min-height: 380px; border: 1px solid var(--card-border); border-radius: var(--r-lg); background: var(--card-bg); overflow: hidden; }
-.t-rvw-chat-h { display: flex; align-items: center; gap: 8px; padding: 14px 16px; border-bottom: 1px solid var(--card-border); }
-.t-rvw-chat-h b { color: var(--d50); font-size: var(--fs-sm); }
-.t-rvw-chat-h span { margin-left: auto; font-size: var(--fs-xs); color: var(--d100); }
-.t-rvw-log { display: grid; gap: 12px; align-content: start; padding: 14px 16px; overflow-y: auto; }
-.t-rvw-log .t-chat-you p { max-width: 30ch; }
-.t-rvw-sugg { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
-.t-rvw-in { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; padding: 12px 16px; border-top: 1px solid var(--card-border); }
-.t-rvw-in .t-area { min-height: 44px; resize: none; }
+/* ══ AiMY'S PEOPLE SEARCH, ON CANDIDATES (AIMY-2926) ══════════════════════
+   The Recruiters View tab was folded into Candidates (2 Dec): "Found by
+   AiMY" under the page's title while a search is on, set off from the
+   candidates below by a rule; "Your lists" under the cards. */
+.t-found { margin: 8px 0 24px; padding-bottom: 24px; border-bottom: 1px solid var(--card-border); }
 .t-rvw-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
 .t-rvw-chip { display: inline-flex; align-items: center; gap: 6px; }
 .t-rvw-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
 .t-rvw-card .tc-summary { margin: 0; }
 .t-rvw-acts { justify-content: flex-end; gap: 8px; }
 .t-rvw-none { margin-top: 8px; }
-.t-rvw-recent { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 12px 0 0; }
-.t-rvw-recent-h { font-size: var(--fs-xs); color: var(--d100); margin-right: 4px; }
-.t-rvw-skel { display: grid; gap: 10px; padding: 18px; min-height: 140px; align-content: start; }
-@media (max-width: 1080px) {
-  .t-rvw-grid { grid-template-columns: minmax(0, 1fr); }
-  .t-rvw-chat { position: static; max-height: none; min-height: 0; grid-template-rows: auto auto auto; }
-  .t-rvw-log { max-height: 320px; }
-}
 
 /* ══ THE TEAM PIPELINE (AIMY-2901) ════════════════════════════════════════
    One stage strip for the team and for each recruiter: a cell per stage,

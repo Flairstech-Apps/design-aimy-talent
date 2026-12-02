@@ -1995,7 +1995,7 @@
      in bold, the figures behind it as pills, and one way in. Changing page
      closes the old reading while the new one opens. It replaced QA's open
      side nav (4 Nov) and its collapsed form (5 Nov). ── */
-  const TAB_ICO = { '': 'home', search: 'find', team: 'listc', cands: 'users', reqs: 'req', calls: 'msg', diary: 'cal', asmts: 'goal', templates: 'doc', reports: 'bars' };
+  const TAB_ICO = { '': 'home', team: 'listc', cands: 'users', reqs: 'req', calls: 'msg', diary: 'cal', asmts: 'goal', templates: 'doc', reports: 'bars' };
   /* Every reading stays in the rail, shut unless you are on its page, so a
      change of page can close one while the next opens (grid rows 0fr to
      1fr). The rail is painted again on each change, so the row you left is
@@ -2161,7 +2161,7 @@
      the one way round: every tab is a rail entry with its count, and what a
      rail card used to say (the next interview, a missed call) is the line
      under its entry. The page keeps its name as a plain heading. ── */
-  const TAB_NAME = { '': 'Today', search: 'Recruiters View', team: 'Team pipeline', cands: 'Candidates', reqs: 'Requisitions', calls: 'Interactions', diary: 'Diary', asmts: 'Assessments', templates: 'Templates', reports: 'Reports' };
+  const TAB_NAME = { '': 'Today', team: 'Team pipeline', cands: 'Candidates', reqs: 'Requisitions', calls: 'Interactions', diary: 'Diary', asmts: 'Assessments', templates: 'Templates', reports: 'Reports' };
   function tabsFor() {
     const open = myOpen().length;
     /* Each desk's row is the work that desk does (Sales: a surface belongs
@@ -2173,9 +2173,9 @@
       reqs: open,
       calls: isRec() ? toCall().length : null,
     };
-    /* The Recruiters View (AIMY-2926) sits next to Today: lists, work and search. */
-    const row = isRec() ? ['', 'search', 'cands', 'reqs', 'calls', 'asmts', 'reports'] : isHM() ? ['', 'reqs', 'reports'] : isBU() ? ['', 'reqs', 'reports']
-      : isHR() ? ['', 'search', 'cands', 'reqs', 'team', 'asmts', 'templates', 'reports'] : ['', 'reqs'];
+    /* The Recruiters View (AIMY-2926) was folded into Candidates (2 Dec). */
+    const row = isRec() ? ['', 'cands', 'reqs', 'calls', 'asmts', 'reports'] : isHM() ? ['', 'reqs', 'reports'] : isBU() ? ['', 'reqs', 'reports']
+      : isHR() ? ['', 'cands', 'reqs', 'team', 'asmts', 'templates', 'reports'] : ['', 'reqs'];
     if (isHM()) row.splice(2, 0, 'asmts');
     return row.map((k) => ({ k: k, label: TAB_NAME[k], n: n[k] }));
   }
@@ -2584,6 +2584,8 @@
             '</div></span>' +
         '</div>' +
         '</div>' +
+        /* What AiMY found from its chat, under the title, while a search is on. */
+        rvResults() +
         '<div class="b-cuts b-cuts-row">' + QCUTS.map((x) => '<button class="filter-chip' + (x.k === cut ? ' active' : '') + '" type="button" aria-pressed="' + (x.k === cut) + '"' + keep({ q: x.k === 'all' ? undefined : x.k }) + '>' +
           esc(x.label) + '<span class="b-cut-n">' + n(x.k) + '</span></button>').join('') +
         '</div>' +
@@ -2599,7 +2601,7 @@
             '<span class="b-pager-go">' + (page > 0 ? '<button class="s-inline-btn" type="button"' + keep({ q: S.q, p: page > 1 ? String(page - 1) : undefined }) + '>Previous ' + per + '</button>' : '') +
             (left > 0 ? '<button class="s-inline-btn" type="button"' + keep({ q: S.q, p: String(page + 1) }) + '>Next ' + Math.min(per, left) + '</button>' : '') + '</span></div>'
           : '<p class="s-none">' + (narrowed ? 'Nobody here matches. ' + clear : 'Nobody here.') + '</p>') +
-      '</section></div>';
+      '</section>' + rvLists() + '</div>';
   }
 
   /* ── REQUISITIONS ── the recruiter's, as cards, cut by where they stand. */
@@ -9652,16 +9654,19 @@
   }
 
   /* ══ THE OTHER DESKS ═════════════════════════════════════════════════════ */
-  /* ══ THE RECRUITERS VIEW (AIMY-2926) ═════════════════════════════════════
-     The recruiter's lists, briefing and work on one page, with AiMY's chat
-     always open beside it to search their candidates in plain words. The
-     chat keeps the conversation, each message refines what came before, and
-     the people come back here, in the main panel, as the Candidates cards,
+  /* ══ FINDING PEOPLE IN AiMY'S CHAT (AIMY-2926) ════════════════════════════
+     The Recruiters View tab was folded into Candidates (Engy, 2 Dec): a
+     recruiter's desk is already the recruiter's view. Candidates are
+     searched in plain words through AiMY's own chat. Each message refines
+     what came before, and the people land on Candidates, as its own cards,
      with the filters said as one row of chips that can be taken off. A
      result is saved as a list in one press, shared by link, and opened like
      any shortlist. Search runs over this desk's candidates (`sees`), people
      who left only when asked for. */
-  let RV = { turns: [], crit: null, res: null, busy: false, recent: [] };
+  let RV = { crit: null, res: null };
+  /* Plainly about people, from any page: "people with German", "show me
+     accountants with 3+ years", "who speaks French". */
+  const RV_PEOPLE = /^(show me|list|anyone|who (speaks|has|is)|people|candidates)\b|\b(candidates|people) (with|who|past|in|speaking)\b/;
   const RV_LANGS = ['German', 'English', 'Arabic', 'French', 'Italian', 'Spanish'];
   const RV_STAGES = [
     [/pass(ed)? (the )?tech|past (the )?tech|after (the )?tech|technical (stage|round|interview) (passed|done)/, 'tech', 'past the technical interview'],
@@ -9734,39 +9739,34 @@
       return true;
     }).sort((a, b) => rank(reqOf(b), b.stage) - rank(reqOf(a), a.stage) || b.years - a.years);
   }
-  function rvAsk(text) {
-    text = String(text || '').trim();
-    if (!text || RV.busy) return;
-    RV.turns.push({ who: 'you', html: esc(text) });
+  /* ASKED IN AiMY'S CHAT (Engy, 2 Dec: "the chat on the right should be on
+     AiMY's chat"). On this page, words that name who to look for search
+     this desk's candidates: the people land in Results here, and AiMY's
+     answer is a turn in its own chat like any other, with its next move as
+     a button. Anything it cannot read as people goes on as usual. */
+  function rvAskChat(text) {
     const c = rvRead(text, RV.crit);
-    if (!c) {
-      RV.turns.push({ who: 'aimy', html: 'I could not read who to look for in that. Name a language, a skill, years, a stage or a place, like “German speakers past the technical interview”.' });
-      paint(); return;
-    }
-    RV.crit = c; RV.busy = true; RV.res = null;
-    RV.recent = [text].concat(RV.recent.filter((x) => x !== text)).slice(0, 4);
-    paint();
-    setTimeout(() => { RV.busy = false; rvRun(true); }, 700);
+    if (!c) return false;
+    RV.crit = c;
+    const a = rvRun();
+    if (S.on !== 'cands' || S.cand) go({ on: 'cands' }); else paint();
+    peek(a.html, a.acts);
+    return true;
   }
   /* Runs the filters and says what came back; with nobody, which filter to
      take off and how many that brings back. */
-  function rvRun(say) {
+  function rvRun() {
     const c = RV.crit;
     RV.res = rvMatch(c);
-    if (say) {
-      /* Mid-sentence in lower case, but a language or a tool keeps its capital. */
-      const lab = rvLabels(c).filter((l) => l[0] !== 'left').map((l) => /^(lang|skill):/.test(l[0]) ? l[1] : l[1].charAt(0).toLowerCase() + l[1].slice(1));
-      if (RV.res.length) RV.turns.push({ who: 'aimy', html: 'I found <b>' + plural(RV.res.length, 'person', 'people') + '</b>' + (lab.length ? ': ' + esc(listSay(lab)) : '') + (c.left ? ', among people who left' : '') + '. They are in the results. Tell me more to narrow it, like ' +
-        (!c.place ? '“only in Nasr City”' : !c.stage ? '“past the HR interview”' : !c.langs.length ? '“with German”' : '“5+ years”') + ', or save them as a list.' });
-      else {
-        const tries = rvLabels(c).filter((l) => l[0] !== 'left').map((l) => { const x = rvDrop(JSON.parse(JSON.stringify(c)), l[0]); return { l: l, n: rvMatch(x).length }; }).sort((a, b) => b.n - a.n)[0];
-        const nm = tries ? (/^(lang|skill):/.test(tries.l[0]) ? tries.l[1] : tries.l[1].charAt(0).toLowerCase() + tries.l[1].slice(1)) : '';
-        RV.turns.push({ who: 'aimy', html: 'Nobody matches all of that.' + (tries && tries.n ? ' Without <b>' + esc(nm) + '</b>, ' + plural(tries.n, 'person', 'people') + ' do.' : ''),
-          acts: tries && tries.n ? [{ label: 'Take off ' + nm, data: 'rv-drop="' + tries.l[0] + '"' }] : [] });
-      }
-    }
-    paint();
-    const box = byId('rvLog'); if (box) box.scrollTop = box.scrollHeight;
+    /* Mid-sentence in lower case, but a language or a tool keeps its capital. */
+    const lab = rvLabels(c).filter((l) => l[0] !== 'left').map((l) => /^(lang|skill):/.test(l[0]) ? l[1] : l[1].charAt(0).toLowerCase() + l[1].slice(1));
+    if (RV.res.length) return { html: 'I found <b>' + plural(RV.res.length, 'person', 'people') + '</b>' + (lab.length ? ': ' + esc(listSay(lab)) : '') + (c.left ? ', among people who left' : '') +
+      '. They are in the results on this page. Tell me more to narrow it, like ' + (!c.place ? '“only in Nasr City”' : !c.stage ? '“past the HR interview”' : !c.langs.length ? '“with German”' : '“5+ years”') + ', or save them as a list.',
+      acts: [{ label: 'Save as a list', data: 'rv-save', primary: true }] };
+    const tries = rvLabels(c).filter((l) => l[0] !== 'left').map((l) => { const x = rvDrop(JSON.parse(JSON.stringify(c)), l[0]); return { l: l, n: rvMatch(x).length }; }).sort((a, b) => b.n - a.n)[0];
+    const nm = tries ? (/^(lang|skill):/.test(tries.l[0]) ? tries.l[1] : tries.l[1].charAt(0).toLowerCase() + tries.l[1].slice(1)) : '';
+    return { html: 'Nobody matches all of that.' + (tries && tries.n ? ' Without <b>' + esc(nm) + '</b>, ' + plural(tries.n, 'person', 'people') + ' do.' : ''),
+      acts: tries && tries.n ? [{ label: 'Take off ' + nm, data: 'rv-drop="' + tries.l[0] + '"', primary: true }] : [] };
   }
   function rvDrop(c, k) {
     if (k === 'left') c.left = !c.left;
@@ -9786,76 +9786,44 @@
       was: reqOf(p).title + ', ' + (p.exit ? lower(EXIT[p.exit].label) : lower(STAGE[p.stage].label)), consent: p.exit ? 'Applied before and agreed to hear about other roles.' : 'In progress on ' + reqOf(p).title + '.' }));
     const l = { id: uid('l'), name: name, req: RV.crit.req, crit: lab, res: res, day: 0, by: DESK };
     D.lists.push(l); save(); paint();
-    toast('Saved as a list', () => { D.lists = D.lists.filter((x) => x !== l); save(); paint(); }, plural(res.length, 'person', 'people') + ', in your lists at the top of this page.');
+    toast('Saved as a list', () => { D.lists = D.lists.filter((x) => x !== l); save(); paint(); }, plural(res.length, 'person', 'people') + ', in Your lists on Candidates.');
   }
   function rvShare(kind, id) {
     const url = location.origin + location.pathname + '?' + (kind === 'list' ? 'on=draft&list=' + id : 'on=find');
     try { navigator.clipboard.writeText(url); } catch (e) {}
     toast('Link copied', null, 'Anyone on the team who uses Talent can open it.');
   }
-  function rvPage() {
-    const open = DB.reqs.filter(isOpen).filter((q) => isHR() || q.rec === DESK);
+  /* ON CANDIDATES (Engy, 2 Dec: the Recruiters View tab was folded in; on a
+     recruiter's desk every page is already the recruiter's view). Two
+     blocks: what AiMY found from its chat, at the top while a search is on,
+     and the lists and searches saved from it, under the candidates. */
+  function rvResults() {
+    if (!RV.res) return '';
+    const chips = rvLabels(RV.crit).map((l) => '<button class="filter-chip active t-rvw-chip" type="button" data-rv-drop="' + esc(l[0]) + '" aria-label="' + esc((l[0] === 'left' ? 'Switch to ' + (RV.crit.left ? 'people in progress' : 'people who left') : 'Take off ' + l[1])) + '">' + esc(l[1]) + (l[0] === 'left' ? svg('loop', 12) : svg('x', 12)) + '</button>').join('');
+    return '<div class="t-found" role="region" aria-label="Found by AiMY"><div class="s-camp-list-head"><h2 class="s-block-h">Found by AiMY</h2><span class="s-block-say">' + plural(RV.res.length, 'person', 'people') + ' · asked in the chat, refined there too</span></div>' +
+      '<div class="b-cuts t-rvw-chips" role="group" aria-label="What AiMY searched for">' + chips + '</div>' +
+      (RV.res.length ? '<div class="t-rvw-bar"><button class="s-insight-lnk primary" type="button" data-rv-save>Save as a list</button><button class="b-ghost" type="button" data-rv-clear>Clear the search</button></div>' +
+        '<div class="b-grid">' + RV.res.slice(0, 12).map((p, i) => '<div class="b-slot">' + candCard(p, i) + '</div>').join('') + '</div>' +
+        (RV.res.length > 12 ? '<p class="b-vfoot">' + (RV.res.length - 12) + ' more. Save the list to see everyone, or narrow it in the chat.</p>' : '')
+        : '<p class="s-none t-rvw-none">Nobody matches all of these. Take a filter off above, or tell AiMY what to change. <button class="t-inline-link" type="button" data-rv-clear>Clear the search</button></p>') + '</div>';
+  }
+  function rvLists() {
     const lists = D.lists.filter((l) => l.by === DESK || isHR()).slice().reverse();
     const ss = searches();
-    const waiting = queue().length;
-    /* The briefing, the lists, the searches: equal cards, each with its one move. */
+    if (!lists.length && !ss.length) return '';
+    /* Equal cards, each with its one move. */
     const card = (i, head, title, say, acts) => '<div class="b-slot"><article class="type-card s-card b-qcard t-rvw-card" style="--i:' + Math.min(i, 8) + '">' +
       '<div class="tc-head">' + head + '</div><div class="b-qcard-top"><span class="tc-title s-card-title">' + esc(title) + '</span></div>' +
       '<p class="tc-summary">' + say + '</p><div class="tc-gov b-qcard-foot t-rvw-acts">' + acts + '</div></article></div>';
-    const cards = [card(0, tag('Briefing', 'info') + '<span class="b-kind">' + esc(sayDay(0)) + '</span>', 'Today’s briefing',
-        '<b>' + plural(waiting, 'thing') + '</b> ' + (waiting === 1 ? 'waits' : 'wait') + ' on you, across ' + plural(open.length, 'open requisition') + '.',
-        '<button class="s-insight-lnk primary" type="button"' + goAttr({}) + '>Open it</button>')]
-      .concat(lists.map((l, i) => card(i + 1, tag('List', 'ok') + '<span class="b-kind">Saved ' + esc(sayWhen(l.day)) + '</span>', l.name,
+    const cards = lists.map((l, i) => card(i, tag('List', 'ok') + '<span class="b-kind">Saved ' + esc(sayWhen(l.day)) + '</span>', l.name,
         plural(l.res.length, 'person', 'people') + (l.req ? ' for ' + esc((DB.reqById[l.req] || {}).title || '') : '') + (l.crit && l.crit.length ? ' · ' + esc(l.crit.slice(0, 3).join(', ')) : ''),
-        '<button class="b-ghost" type="button" data-rv-share="list|' + l.id + '">Share</button><button class="s-insight-lnk primary" type="button"' + goAttr({ on: 'draft', list: l.id }) + '>Open</button>')))
+        '<button class="b-ghost" type="button" data-rv-share="list|' + l.id + '">Share</button><button class="s-insight-lnk primary" type="button"' + goAttr({ on: 'draft', list: l.id }) + '>Open</button>'))
       .concat(ss.map((x, i) => { const n = searchNew(x).length;
-        return card(lists.length + i + 1, tag('Saved search', 'neutral') + (n ? tag(n + ' new', 'info') : ''), x.name, n ? plural(n, 'person', 'people') + ' new in your pool since it last ran.' : 'Nothing new in your pool since it last ran.',
+        return card(lists.length + i, tag('Saved search', 'neutral') + (n ? tag(n + ' new', 'info') : ''), x.name, n ? plural(n, 'person', 'people') + ' new in your pool since it last ran.' : 'Nothing new in your pool since it last ran.',
           '<button class="b-ghost" type="button" data-rv-share="search|' + x.id + '">Share</button><button class="s-insight-lnk primary" type="button" data-search-run="' + x.id + '">Run it</button>'); }));
-    const listsBlock = '<section class="s-block s-block-wide" aria-label="Lists and briefings"><div class="s-camp-list-head"><h2 class="s-block-h">Lists and briefings</h2>' +
-        '<span class="s-block-say">your briefing, the lists you saved, and searches that run again</span></div>' +
-      '<div class="b-grid">' + cards.join('') + '</div>' +
-      (lists.length || ss.length ? '' : '<p class="s-none t-rvw-none">No saved lists yet. Ask AiMY for people, then save what comes back; it lands here.</p>') + '</section>';
-    /* The work now: open requisitions, each a door into the search, and
-       the searches asked here, to ask again. */
-    const work = '<section class="s-block s-block-wide" aria-label="Your work now"><div class="s-camp-list-head"><h2 class="s-block-h">Your work now</h2>' +
-        '<span class="s-block-say">press a requisition to search its people</span></div>' +
-      '<div class="b-owed">' + open.slice(0, 6).map((q, i) => { const act = activeOf(q), at = {}; act.forEach((p) => { at[p.stage] = (at[p.stage] || 0) + 1; });
-        const top = Object.keys(at).sort((a, b) => at[b] - at[a])[0];
-        return '<button class="b-owed-row" type="button" data-rv-ask="' + esc('People for ' + q.title) + '" style="--i:' + i + '"><span class="b-owed-sev" aria-hidden="true"></span><span class="b-owed-main"><span class="b-owed-head"><span class="b-owed-type">' + esc(q.title) + '</span>' +
-          '<span class="b-owed-by">' + esc(accOf(q).name) + '</span>' + tag(REQ_STATE[stateOf(q)].label, REQ_STATE[stateOf(q)].tone) + '</span>' +
-          '<span class="b-owed-body">' + plural(act.length, 'person', 'people') + ' in progress' + (top ? ', most ' + esc(atStage(top)) : '') + '.</span></span></button>'; }).join('') + '</div>' +
-      (RV.recent.length ? '<p class="t-rvw-recent"><span class="t-rvw-recent-h">Asked here</span>' + RV.recent.map((r) => '<button class="filter-chip" type="button" data-rv-ask="' + esc(r) + '">' + esc(r) + '</button>').join('') + '</p>' : '') + '</section>';
-    /* The results, in the main panel: loading, nobody, or the cards. */
-    let results = '';
-    if (RV.busy) results = '<section class="s-block s-block-wide" aria-label="Results" aria-busy="true"><div class="s-camp-list-head"><h2 class="s-block-h">Results</h2><span class="s-block-say t-shimmer" data-text="Searching your candidates…">Searching your candidates…</span></div>' +
-      '<div class="b-grid">' + [0, 1, 2].map(() => '<div class="b-slot"><div class="type-card s-card t-rvw-skel"><span class="t-skel"></span><span class="t-skel is-short"></span><span class="t-skel"></span></div></div>').join('') + '</div></section>';
-    else if (RV.res) {
-      const chips = rvLabels(RV.crit).map((l) => '<button class="filter-chip active t-rvw-chip" type="button" data-rv-drop="' + esc(l[0]) + '" aria-label="' + esc((l[0] === 'left' ? 'Switch to ' + (RV.crit.left ? 'people in progress' : 'people who left') : 'Take off ' + l[1])) + '">' + esc(l[1]) + (l[0] === 'left' ? svg('loop', 12) : svg('x', 12)) + '</button>').join('');
-      results = '<section class="s-block s-block-wide" aria-label="Results"><div class="s-camp-list-head"><h2 class="s-block-h">Results</h2><span class="s-block-say">' + plural(RV.res.length, 'person', 'people') + ' · from AiMY, refined in the chat</span></div>' +
-        '<div class="b-cuts t-rvw-chips" role="group" aria-label="Filters">' + chips + '</div>' +
-        (RV.res.length ? '<div class="t-rvw-bar"><button class="s-insight-lnk primary" type="button" data-rv-save>Save as a list</button><button class="b-ghost" type="button" data-rv-clear>Clear the search</button></div>' +
-          '<div class="b-grid">' + RV.res.slice(0, 12).map((p, i) => '<div class="b-slot">' + candCard(p, i) + '</div>').join('') + '</div>' +
-          (RV.res.length > 12 ? '<p class="b-vfoot">' + (RV.res.length - 12) + ' more. Save the list to see everyone, or narrow it in the chat.</p>' : '')
-          : '<p class="s-none t-rvw-none">Nobody matches all of these. Take a filter off above, or tell AiMY what to change.</p>') + '</section>';
-    }
-    /* The chat: always open, the conversation kept while you work. */
-    const sugg = ['German speakers past the technical interview', 'Accountants with 3+ years', 'Support people who left, with Zendesk'];
-    const chat = '<aside class="t-rvw-chat" aria-label="Find people with AiMY">' +
-      '<div class="t-rvw-chat-h">' + mark(16) + '<b>Find people</b><span>AiMY searches your candidates</span></div>' +
-      '<div class="t-rvw-log" id="rvLog" role="log" aria-live="polite">' +
-        (RV.turns.length ? RV.turns.map((m) => m.who === 'you' ? '<div class="t-chat-you"><p>' + m.html + '</p></div>'
-          : '<div class="t-chat-ai">' + mark(14) + '<div class="t-sess-msg"><p class="t-sess-bub">' + m.html + '</p>' + ((m.acts || []).length ? '<p class="t-acts">' + m.acts.map((a) => '<button class="s-inline-btn" type="button" data-' + a.data + '>' + esc(a.label) + '</button>').join('') + '</p>' : '') + '</div></div>').join('')
-          : '<div class="t-chat-ai">' + mark(14) + '<div class="t-sess-msg"><p class="t-sess-bub">Who are you looking for? Say it in your own words; I search your candidates and put them in the results. Each thing you add narrows it.</p>' +
-            '<p class="t-rvw-sugg">' + sugg.map((s) => '<button class="filter-chip" type="button" data-rv-ask="' + esc(s) + '">' + esc(s) + '</button>').join('') + '</p></div></div>') +
-        (RV.busy ? '<div class="t-chat-ai">' + mark(14) + '<div class="t-sess-msg"><p class="t-sess-bub"><span class="t-shimmer" data-text="Looking…">Looking…</span></p></div></div>' : '') +
-      '</div>' +
-      '<div class="t-rvw-in t-input-wrap" id="wrapRv"><textarea class="dial-input t-area" id="rvIn" rows="2" placeholder="Like “German, 2+ years, past HR”. Enter sends it." aria-label="Ask AiMY for people"></textarea>' +
-        '<button class="btn btn-brand btn-sm" type="button" data-rv-send>Ask</button></div>' +
-    '</aside>';
-    return '<div class="s-home t-rvw">' +
-      '<section class="s-block s-block-wide"><div class="s-camp-list-head">' + switcher('search') + '<span class="s-block-say">your lists, your work, and AiMY to find people in it</span></div></section>' +
-      '<div class="t-rvw-grid"><div class="t-rvw-main">' + results + listsBlock + work + '</div>' + chat + '</div>' +
-    '</div>';
+    return '<section class="s-block s-block-wide" aria-label="Your lists"><div class="s-camp-list-head"><h2 class="s-block-h">Your lists</h2>' +
+        '<span class="s-block-say">the lists you saved, and searches that run again</span></div>' +
+      '<div class="b-grid">' + cards.join('') + '</div></section>';
   }
   /* ══ THE TEAM PIPELINE, BY RECRUITER (AIMY-2901) ═════════════════════════
      The HR Manager's view of the team's open work: one equal card per
@@ -10603,6 +10571,10 @@
     if (isRec() && /\b(book|schedule|arrange|set up)\b/.test(lc) && (named || /\binterview/.test(lc))) { ASKING = null; bookChat(named, t); return; }
     if (isRec() && named && /\b(message|whatsapp|text|write to|email|remind)\b/.test(lc)) { ASKING = null; draftChat(named, t, t); return; }
     if (isRec() && named && !/^call\b/.test(lc) && /\b(called|spoke (to|with)|talked (to|with)|rang|had a call)\b/.test(lc)) { ASKING = null; logSayChat(named, t); return; }
+    /* On Candidates, words that name who to look for search this desk's
+       candidates; anywhere else, a question plainly about people does, and
+       the people land on Candidates (2 Dec). */
+    if ((isRec() || isHR()) && ((S.on === 'cands' && !S.cand) || RV_PEOPLE.test(lc)) && rvAskChat(t)) return;
     /* Finding is a conversation (Sales B8): the canvas asks where to look,
        reads the success profile back, and brings back a draft shortlist. */
     if (/\b(find|search|source|look for|looking for)\b/.test(lc) && (isRec() || isHR())) {
@@ -11323,7 +11295,7 @@
   });
   function paint() {
     if (!outside() && isRec()) waAutoRun();
-    { const fi = byId('floatInput'), tc = threadCand(); if (fi && !fi.dataset.held) fi.placeholder = tc ? 'Ask about ' + first(tc.name) + ', or tell me what to send…' : 'Ask AiMY, or find a requisition or a candidate…'; }
+    { const fi = byId('floatInput'), tc = threadCand(); if (fi && !fi.dataset.held) fi.placeholder = tc ? 'Ask about ' + first(tc.name) + ', or tell me what to send…' : S.on === 'cands' && !S.cand && (isRec() || isHR()) ? 'Ask AiMY for people, like “German speakers past HR”…' : 'Ask AiMY, or find a requisition or a candidate…'; }
     /* The name a CV card hangs from is about to be redrawn. */
     cvHide();
     teamsRecs();
@@ -11355,13 +11327,11 @@
       : S.on === 'draft' && (isRec() || isHR()) ? draftPage() : S.on === 'cands' && (isRec() || isHR()) && !S.cand ? candsPage() : S.cand ? candPage() : S.req ? reqPage() : S.asmt ? asmtPage() : S.acc ? accPage()
       : S.on === 'reqs' ? reqsPage() : S.on === 'calls' && isRec() ? callsPage()
       : S.on === 'asmts' ? asmtsPage() : S.on === 'templates' ? templatesPage()
-      : S.on === 'reports' ? reportsPage() : S.on === 'search' && (isRec() || isHR()) ? rvPage() : S.on === 'team' ? teamPage() : deskHome()));
+      : S.on === 'reports' ? reportsPage() : S.on === 'search' && (isRec() || isHR()) ? candsPage() : S.on === 'team' ? teamPage() : deskHome()));
     paintRail();
     paintBell();
     paintProto();
     paintDial();
-    /* The Recruiters View's chat stays on its newest message across repaints. */
-    const rvLog = byId('rvLog'); if (rvLog) rvLog.scrollTop = rvLog.scrollHeight;
     requestAnimationFrame(afterPaint);
   }
 
@@ -12227,12 +12197,10 @@
       const dr = byId('tpDrill'); if (dr) dr.scrollIntoView({ block: 'start', behavior: 'smooth' });
       return;
     }
-    /* The Recruiters View (AIMY-2926). */
-    if ((el = at('[data-rv-send]'))) { const b = byId('rvIn'); if (!b.value.trim()) { shake('wrapRv'); return; } rvAsk(b.value); return; }
-    if ((el = at('[data-rv-ask]'))) { if (S.on !== 'search') go({ on: 'search' }); rvAsk(el.getAttribute('data-rv-ask')); return; }
-    if ((el = at('[data-rv-drop]'))) { RV.crit = rvDrop(RV.crit, el.getAttribute('data-rv-drop')); rvRun(false); return; }
+    /* AiMY's people search on Candidates (AIMY-2926). */
+    if ((el = at('[data-rv-drop]'))) { if (!RV.crit) return; RV.crit = rvDrop(RV.crit, el.getAttribute('data-rv-drop')); rvRun(); paint(); return; }
     if ((el = at('[data-rv-save]'))) { rvSave(); return; }
-    if ((el = at('[data-rv-clear]'))) { RV.crit = null; RV.res = null; RV.turns.push({ who: 'aimy', html: 'Cleared. Who next?' }); paint(); return; }
+    if ((el = at('[data-rv-clear]'))) { RV.crit = null; RV.res = null; paint(); return; }
     if ((el = at('[data-rv-share]'))) { const p = el.getAttribute('data-rv-share').split('|'); rvShare(p[0], p[1]); return; }
     if ((el = at('[data-read-retry]'))) { UI.read = 'loading'; saveUI(); paint(); setTimeout(() => { UI.read = ''; saveUI(); paint(); }, 1600); return; }
     if ((el = at('[data-readset]'))) { UI.read = el.getAttribute('data-readset'); saveUI(); paint(); paintProto(); return; }
@@ -12407,7 +12375,6 @@
     if (e.target.id === 'overlayInput' && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); canvasAsk(e.target.value); return; }
     if (e.target.id === 'liveIn' && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); liveSend(); return; }
     if (e.target.id === 'sessIn' && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sessSendIt(); return; }
-    if (e.target.id === 'rvIn' && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (e.target.value.trim()) rvAsk(e.target.value); else shake('wrapRv'); return; }
     if (e.key === 'Escape' && document.querySelector('.t-mh.is-pinned')) { mhUnpin(); return; }
     if (e.key === 'Escape' && canvasShown()) { closeCanvas(); return; }
     if (CALL && CALL.state === 'ready' && e.key === 'Enter' && !typing && !/button/i.test(e.target.tagName)) { e.preventDefault(); callGo(); return; }
