@@ -2595,7 +2595,9 @@
         '</div>' +
         /* Not told yet lives on Today only (Engy, 6 Nov): the people owed an
            answer are not in this list, and they are sent from there. */
-        (narrowed ? '<p class="b-vfoot t-cf-on">Showing ' + (rqQ ? 'the people on ' + esc(rqQ.title) + ', ' + esc(accOf(rqQ).name) : stK ? 'everyone on your open requisitions' : 'everyone') +
+        /* What the list is narrowed to, said once (Engy, 2 Dec): with
+           nobody left, the empty line below says it instead. */
+        (narrowed && list.length ? '<p class="b-vfoot t-cf-on">Showing ' + (rqQ ? 'the people on ' + esc(rqQ.title) + ', ' + esc(accOf(rqQ).name) : stK ? 'everyone on your open requisitions' : 'everyone') +
           (stK ? ' at the ' + esc(lower(STAGE[stK].label)) + ' now' : '') + (S.find && S.find.trim() ? ' matching “' + esc(S.find.trim()) + '”' : '') + '. ' + clear + '</p>' : '') +
         (cut === 'new' && list.length ? trustCard(list.filter((c) => /^Found on/.test(c.source) && !c.contactOk)) : '') +
         (cut === 'new' && list.length ? (selN('sourced') ? batchBar('sourced', '<button class="s-insight-lnk primary" type="button" data-contact-sel>Approve first contact for ' + plural(selN('sourced'), 'person', 'people') + '</button>')
@@ -2604,7 +2606,11 @@
           '<div class="b-pager"><span class="b-vfoot">' + (from + 1) + '–' + to + ' of ' + plural(list.length, 'candidate') + ' · page ' + (page + 1) + ' of ' + pages + '</span>' +
             '<span class="b-pager-go">' + (page > 0 ? '<button class="s-inline-btn" type="button"' + keep({ q: S.q, p: page > 1 ? String(page - 1) : undefined }) + '>Previous ' + per + '</button>' : '') +
             (left > 0 ? '<button class="s-inline-btn" type="button"' + keep({ q: S.q, p: String(page + 1) }) + '>Next ' + Math.min(per, left) + '</button>' : '') + '</span></div>'
-          : '<p class="s-none">' + (narrowed ? 'Nobody here matches. ' + clear : 'Nobody here.') + '</p>') +
+          /* One sentence, never a "nobody" under people AiMY just found: then
+             it is nobody else. */
+          : '<p class="s-none">' + (narrowed ? 'Nobody ' + (RV.res && RV.res.length ? 'else ' : '') + 'here matches' +
+              (S.find && S.find.trim() ? ' “' + esc(S.find.trim()) + '”' : '') + (rqQ ? ' on ' + esc(rqQ.title) : '') + '. ' + clear
+            : RV.res && RV.res.length ? 'Nobody else here.' : 'Nobody here.') + '</p>') +
       '</section>' + rvLists() + '</div>';
   }
 
