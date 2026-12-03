@@ -483,6 +483,32 @@
       { q: 'How long will the refund take to reach the card?', type: 'open', points: ['three to five', 'working days'], fails: 0.21 },
       { q: 'Write the sentence AiMY said.', type: 'write', dictate: 'Your refund will reach your account within five working days.', points: ['every word', 'spelling'], fails: 0.31 },
     ] });
+  /* THE GERMAN SESSION (decided 3 Dec, AIMY-2942): a role is tested in
+     every language it needs, at the level it asks for, as Pipplet, Versant
+     and TestGorilla test German for bilingual support hires. Bilingual
+     Technical Support asks for German at C1, so its candidates take this
+     after the English one: the same four parts, with everything AiMY says
+     and asks in German, in her own voice (Katie speaks German), and the
+     call between two German speakers. The screens stay in English, like
+     the rest of the application. */
+  ASMT_SEED.push({ id: 'a6', title: 'German language session', kind: 'session', fam: 'support', pass: 70, mins: 30, lang: 'German', level: 'C1', feedback: true,
+    phases: [
+      { k: 'speak', label: 'Speaking', intro: 'Zuerst lese ich Ihnen eine kurze Nachricht vor, die eine Support-Mitarbeiterin an einen Kunden schreibt. Hören Sie einfach zu; die Fragen kommen danach.',
+        items: [{ say: 'Guten Tag, und vielen Dank für Ihre Nachricht an den Northwind-Support. Ihr Software-Update ist am Dienstag fehlgeschlagen, weil Ihre Lizenz am Vortag abgelaufen war. Ich habe die Lizenz heute um zwölf Monate verlängert, ohne zusätzliche Kosten für Sie. Bitte starten Sie das Update noch einmal. Sollte es erneut fehlschlagen, rufe ich Sie morgen Vormittag an.' }] },
+      { k: 'comp', label: 'Comprehension', intro: 'Jetzt ein paar Fragen zu dem, was ich gerade gesagt habe. Antworten Sie laut oder schriftlich.',
+        items: [{ qi: 0 }, { qi: 1 }] },
+      { k: 'listen', label: 'Listening', intro: 'Als Nächstes spielen Sie die Aufnahme eines Anrufs ab. Sie können sie zweimal hören. Danach stelle ich Ihnen Fragen dazu.',
+        items: [{ audio: 'Kunde: Guten Tag, ich kann mich seit heute Morgen nicht mehr in mein Konto einloggen. Mitarbeiterin: Das tut mir leid. Ich sehe, dass Ihr Konto nach drei falschen Passwörtern gesperrt wurde. Ich schicke Ihnen jetzt einen Link per E-Mail. Damit können Sie innerhalb von dreißig Minuten ein neues Passwort festlegen.' }, { qi: 2 }, { qi: 3 }] },
+      { k: 'write', label: 'Writing', intro: 'Letzter Teil. Ich sage einen Satz. Schreiben Sie ihn genau so auf, wie Sie ihn hören.',
+        items: [{ qi: 4 }] },
+    ],
+    questions: [
+      { q: 'Warum ist das Update fehlgeschlagen?', type: 'choice', options: ['Die Lizenz war abgelaufen', 'Der Server war überlastet', 'Das Passwort war falsch', 'Das Update war beschädigt'], right: 0, fails: 0.14 },
+      { q: 'In Ihren eigenen Worten: Was macht die Mitarbeiterin, wenn das Update noch einmal fehlschlägt?', type: 'open', points: ['ruft an', 'morgen Vormittag'], fails: 0.26 },
+      { q: 'Warum kann sich der Kunde nicht einloggen?', type: 'choice', options: ['Das Konto wurde nach drei falschen Passwörtern gesperrt', 'Die Lizenz ist abgelaufen', 'Der Server ist ausgefallen', 'Er hat noch kein Konto'], right: 0, fails: 0.2 },
+      { q: 'Wie lange kann der Kunde den Link nutzen?', type: 'open', points: ['dreißig Minuten'], fails: 0.22 },
+      { q: 'Schreiben Sie den Satz, den AiMY gesagt hat.', type: 'write', dictate: 'Ihre Rückerstattung wird innerhalb von fünf Werktagen auf Ihrem Konto gutgeschrieben.', points: ['jedes Wort', 'Rechtschreibung'], fails: 0.34 },
+    ] });
   const IVTPL_SEED = [
     { id: 'tp-hr',   kind: 'hr',     title: 'HR interview',                items: ['Motivation and why this role', 'Notice period and salary expectation', 'Shift and location fit', 'Questions they have for us'] },
     { id: 'tp-tech', kind: 'tech',   title: 'Technical interview',         items: ['Walk through a recent piece of work', 'One live problem from the role', 'The must-haves the CV is silent on', 'How they learn something new'] },
@@ -1200,9 +1226,14 @@
       const c = DB.cands.filter((x) => !x.exit && x.stage === 'assess' && DB.reqById[x.req].fam === 'support')[0] || DB.cands.filter((x) => !x.exit && x.stage === 'assess')[0];
       if (c) DB.sends.push({ id: 's' + (++sn), asmt: 'a5', cand: c.id, day: -1, status: 'sent', answers: null, score: null, doneDay: null });
     }
+    /* 3 Dec: a role that needs German at C1 tests it too, so the person with
+       the English session on such a role is sent the German one as well. */
+    const en = DB.sends.filter((s) => s.asmt === 'a5')[0], ec = en && DB.byId[en.cand];
+    if (ec && (DB.reqById[ec.req].must || []).some((m) => /^German\b/.test(m)) && !DB.sends.some((s) => s.asmt === 'a6' && s.cand === ec.id))
+      DB.sends.push({ id: 's' + (++sn), asmt: 'a6', cand: ec.id, day: -1, status: 'sent', answers: null, score: null, doneDay: null });
   }
   /* The send the prototype panel opens as the candidate. */
-  const sessionSend = () => DB.sends.filter((s) => s.asmt === 'a5')[0] || null;
+  const sessionSend = (id) => DB.sends.filter((s) => s.asmt === (id || 'a5'))[0] || null;
 
   /* ── The loop's own records (UI/UX plan, waves 1 to 3) ── drawn from a
      second seed, so the corpus above draws exactly what it always drew and
@@ -3427,11 +3458,17 @@
      doubt is amber with a triangle (19 Nov), never a red cross. This takes
      the place of the card's sentence, its flag lines, its freshness line
      and "Each must-have"; the profile keeps the full read. */
+  /* NOT MET IS RED; NOT KNOWN STAYS GREY (decided 3 Dec, AIMY-2900). The
+     ticket's red tier is a real gap: a must-have an interview checked and
+     did not find. A must-have nobody has checked yet is not a gap: the
+     matching research (Juicebox, SeekOut, Ashby) and the EEOC's warning
+     that incomplete data amplifies bias both say an unknown becomes a
+     question, never a mark against the person. */
   const MH_ST = {
-    doubt: ['tri', 'Doubt', 'is-doubt'], ok: ['okc', 'Confirmed', 'is-ok'], cv: ['check', 'On the CV', 'is-ok'],
+    miss: ['x', 'Not met', 'is-miss'], doubt: ['tri', 'Doubt', 'is-doubt'], ok: ['okc', 'Confirmed', 'is-ok'], cv: ['check', 'On the CV', 'is-ok'],
     part: ['ring', 'Partly', 'is-part'], unk: ['qc', 'Not known yet', 'is-unk'],
   };
-  const MH_ORDER = ['doubt', 'ok', 'cv', 'part', 'unk'];
+  const MH_ORDER = ['miss', 'doubt', 'ok', 'cv', 'part', 'unk'];
   /* Lower case mid-line, but an initialism keeps its capitals (CV, not cV). */
   const lowFirst = (t) => (/^[A-Z]{2}/.test(t) ? t : t.charAt(0).toLowerCase() + t.slice(1));
   /* Each must-have's state, what it stands on (on) and, where it is off,
@@ -3443,10 +3480,8 @@
       const s = x.seen[0], st = s ? lower(STAGE[s.stage].label) : '';
       if (x.state === 'verified') return { m: x.must, k: 'ok', on: 'Confirmed in the ' + st + ' with ' + s.by + ', ' + sayWhen(s.day) + '.' };
       if (x.state === 'differs') return { m: x.must, k: 'doubt', on: 'The CV says yes; the ' + st + ' found less, ' + sayWhen(s.day) + '.', why: 'the ' + st + ' found less than the CV says' };
-      if (s) {
-        const how = x.state === 'partly' ? 'partly' : 'not shown';
-        return { m: x.must, k: 'part', on: 'The ' + st + ' found it ' + how + ', ' + sayWhen(s.day) + '.', why: 'the ' + st + ' found it ' + how };
-      }
+      if (x.state === 'notshown') return { m: x.must, k: 'miss', on: 'Not found in the ' + st + ' with ' + s.by + ', ' + sayWhen(s.day) + '.', why: 'the ' + st + ' did not find it' };
+      if (s) return { m: x.must, k: 'part', on: 'The ' + st + ' found it partly, ' + sayWhen(s.day) + '.', why: 'the ' + st + ' found it partly' };
       const e = c.ev[i], ask = yearsAsked(x.must);
       if (e === 'm' && ask > c.years) return { m: x.must, k: 'part', on: plural(c.years, 'year') + ' in all on the CV, where ' + ask + '+ are asked.', why: 'the CV shows ' + plural(c.years, 'year') + ' where ' + ask + '+ are asked' };
       if (e === 'm') return { m: x.must, k: 'cv', on: 'On the CV: ' + cvSays(c, x.must) + '.' };
@@ -3454,15 +3489,17 @@
       return { m: x.must, k: 'unk', on: 'The CV is silent on it. Ask them, or check it in the interview.' };
     });
   }
-  /* The next question, in AiMY's voice: a doubt to recheck first, then
-     what the CV is silent on, then what it only partly shows, then what to
-     confirm in the interview. "on" names where the read comes from. */
+  /* The next question, in AiMY's voice: a must-have not met first (a
+     decision, not a question), then a doubt to recheck, then what the CV
+     is silent on, then what it only partly shows, then what to confirm in
+     the interview. "on" names where the read comes from. */
   function mhAsk(rows, on) {
     const On = capFirst(on || 'the CV');
     const nm = (r) => mustShort(mustMid(r.m)), list = (rs) => '<b>' + esc(andSay(rs.map(nm))) + '</b>';
     const it = (n) => (n === 1 ? 'it' : n === 2 ? 'both' : 'them');
     const of = (k) => rows.filter((r) => r.k === k);
-    const d = of('doubt'), u = of('unk'), p = of('part'), cv = of('cv');
+    const x = of('miss'), d = of('doubt'), u = of('unk'), p = of('part'), cv = of('cv');
+    if (x.length) return 'Decide whether ' + list(x) + ' rules them out. ' + esc(capFirst(x[0].why)) + '.';
     if (d.length) return 'Recheck ' + list(d) + '. ' + esc(capFirst(d[0].why)) + '.';
     if (u.length > 2 && u.length >= rows.length - 1) return 'Ask about ' + list(u.slice(0, 1)) + ' first. ' + esc(On) + ' is silent on ' + (u.length === rows.length ? 'all ' + u.length : u.length + ' of the ' + rows.length) + ' must-haves.';
     if (u.length) return 'Ask about ' + list(u) + '. ' + esc(On) + ' is silent on ' + it(u.length) + '.';
@@ -3490,8 +3527,10 @@
     const w = (k) => (words && words[k]) || MH_ST[k][1];
     const n = {};
     rows.forEach((r) => { n[r.k] = (n[r.k] || 0) + 1; });
-    /* The question already names a doubt, so the count leaves it out. */
-    const counts = MH_ORDER.filter((k) => n[k] && k !== 'doubt').map((k) =>
+    /* The question already names the most serious one (not met, else a
+       doubt), so the count leaves that state out. */
+    const named = n.miss ? 'miss' : 'doubt';
+    const counts = MH_ORDER.filter((k) => n[k] && k !== named).map((k) =>
       '<span class="t-mh-n ' + MH_ST[k][2] + '">' + svg(MH_ST[k][0], 14) + '<b>' + n[k] + '</b> ' + esc(lowFirst(w(k))) + '</span>').join('');
     const list = rows.slice().sort((a, b) => MH_ORDER.indexOf(a.k) - MH_ORDER.indexOf(b.k)).map((r) =>
       '<li class="' + MH_ST[r.k][2] + '">' + svg(MH_ST[r.k][0], 14) + '<span><b>' + esc(r.m) + '</b> · <span class="t-mh-st">' + esc(w(r.k)) + '</span>' +
@@ -8575,16 +8614,21 @@
      never sounds like AiMY. A line with no recording (an intro the hiring
      manager reworded, say) falls back to the browser's voice. */
   const SESS_TEST = 'Can you hear me? If you can, you are ready.';
+  /* Each session's recordings: English in assets/voice/session/, German
+     (3 Dec) in assets/voice/session-de/. */
   const SESS_CLIPS = (() => {
-    const a = ASMT_SEED.filter((x) => x.id === 'a5')[0], m = {};
-    if (!a) return m;
-    a.phases.forEach((p) => { m[p.intro] = p.k; p.items.forEach((it) => { if (it.say) m[it.say] = 'passage'; if (it.audio) m[it.audio] = 'call'; }); });
-    a.questions.forEach((q) => { if (q.dictate) m[q.dictate] = 'dictate'; });
-    m[SESS_TEST] = 'test';
+    const m = {};
+    [['a5', 'assets/voice/session/'], ['a6', 'assets/voice/session-de/']].forEach((d) => {
+      const a = ASMT_SEED.filter((x) => x.id === d[0])[0];
+      if (!a) return;
+      a.phases.forEach((p) => { m[p.intro] = d[1] + p.k; p.items.forEach((it) => { if (it.say) m[it.say] = d[1] + 'passage'; if (it.audio) m[it.audio] = d[1] + 'call'; }); });
+      a.questions.forEach((q) => { if (q.dictate) m[q.dictate] = d[1] + 'dictate'; });
+    });
+    m[SESS_TEST] = 'assets/voice/session/test';
     return m;
   })();
   let SESS_AUD = null;
-  const sessClip = (text) => (SESS_CLIPS[text] ? 'assets/voice/session/' + SESS_CLIPS[text] + '.mp3?v=1' : null);
+  const sessClip = (text) => (SESS_CLIPS[text] ? SESS_CLIPS[text] + '.mp3?v=1' : null);
   const sessCanSay = () => !!(window.speechSynthesis && window.SpeechSynthesisUtterance);
   /* Stops whatever is speaking: a recording or the browser's voice. */
   function sessHush() {
@@ -8650,7 +8694,7 @@
       if (!sessCanSay()) return;
       try {
         speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(text.replace(/(Customer|Agent): /g, ''));
+        const u = new SpeechSynthesisUtterance(text.replace(/(Customer|Agent|Kunde|Mitarbeiterin): /g, ''));
         u.lang = 'en-US'; u.rate = b.k === 'write' ? 0.85 : 1;
         speechSynthesis.speak(u);
       } catch (e) {}
@@ -8756,7 +8800,8 @@
     sessHush();
     if (DICT) { DICT.onresult = null; DICT.stop(); }
     const s = sessSend0(), a = asmtOf(s.asmt), c = DB.byId[s.cand];
-    const norm = (t) => sWords(String(t).toLowerCase().replace(/[^a-z0-9 ]/g, ' '));
+    /* Letters of any language count (ä, ö, ü, ß), so German is scored on its own words. */
+    const norm = (t) => sWords(String(t).toLowerCase().replace(/[^\p{L}\p{N} ]/gu, ' '));
     const answers = a.questions.map((qq, i) => {
       const v = V.ans[i];
       if (v == null || v === '') return false;
@@ -8776,7 +8821,7 @@
   /* For review, from the prototype panel: the connection and the clock. */
   function sessProto(k) {
     const V = sessV();
-    if (k === 'open') { const s = sessionSend(); if (!s) { toast('No session to take', null, 'Nobody is at the assessment stage in this data. Reset to seed.'); return; } if (s) { if (s.status === 'done') put('sends', s, { status: 'sent', answers: null, score: null, doneDay: null, timedOut: false, stoppedAt: null }); TAKE = null; go({ take: s.id }); } return; }
+    if (k === 'open' || k === 'open-de') { const s = sessionSend(k === 'open-de' ? 'a6' : 'a5'); if (!s) { toast('No session to take', null, 'Nobody is at the assessment stage in this data. Reset to seed.'); return; } if (s) { if (s.status === 'done') put('sends', s, { status: 'sent', answers: null, score: null, doneDay: null, timedOut: false, stoppedAt: null }); TAKE = null; go({ take: s.id }); } return; }
     if (!V || V.pre) { toast('Start the session first', null, 'Open it as the candidate, then press Start.'); return; }
     if (k === 'net') { sessNet(V.net === 'lost'); paintProto(); return; }
     const a = sessAsmt();
@@ -8801,7 +8846,13 @@
     const only = (k, s) => Object.keys(TEMPLATE).filter((x) => TEMPLATE[x].indexOf(s) >= 0).length === 1;
     return '<div class="s-home">' +
       '<section class="s-block s-block-wide" aria-label="Stage templates">' +
-        '<div class="s-camp-list-head">' + switcher('templates') + '</div>' +
+        /* ONE LADDER, EACH ACCOUNT'S OWN STAGES (decided 3 Dec, AIMY-2866):
+           as Greenhouse's milestones and Workable's reporting pipeline do,
+           each account keeps its own stages, picked from one standard order,
+           so every funnel lines up across accounts. */
+        '<div class="s-camp-list-head">' + switcher('templates') + '<span class="s-block-say">each account runs its own stages, picked from one standard order: ' +
+          esc(['applied', 'assess', 'phone', 'hr', 'tech', 'mgr', 'client', 'ctech'].map((k) => STAGE[k].label).join(' → ')) +
+          '. Reports line every position up on it, and a stage only some positions run is shown apart, never as a drop.</span></div>' +
       '</section>' +
       rcard({ cap: 'Positions and pipeline', ico: 'branch', label: 'Stage templates', cards: Object.keys(TEMPLATE).map((k) => {
         const name = TEMPLATE_NAME[k] || k, accs = ACCOUNTS.filter((a) => a.tpl === k);
@@ -9479,11 +9530,11 @@
       (accIn ? '' : sec('By account', 'requests · open · filled', '<div class="t-funnel">' + byAcc.map((x) => '<button class="t-fn-row t-fn-btn" type="button" data-acc="' + x.a.id + '"><span class="t-fn-label">' + esc(x.a.name) + '</span>' + bar(x.n, maxAcc) +
           '<span class="t-fn-n"><b>' + x.n + '</b> · ' + x.open + ' · ' + x.hired + '</span></button>').join('') + '</div>')) +
       sec('By role', 'requests', '<div class="t-funnel">' + byTitle.map((x) => '<div class="t-fn-row"><span class="t-fn-label">' + esc(x.t) + '</span>' + bar(x.n, byTitle[0].n) + '<span class="t-fn-n"><b>' + x.n + '</b></span></div>').join('') + '</div>') +
-      /* Counts, alphabetical, no bars: nothing here can be read as a
-         ranking until decision D5 (P6; rank incentives cut productivity in
-         a field experiment, R6). The same period and account as the rest. */
+      /* Counts, alphabetical, no bars: never a ranking (decision D5,
+         settled 3 Dec; rank incentives cut productivity in a field
+         experiment, R6). The same period and account as the rest. */
       (isHR() ? sec('By recruiter', 'alphabetical · not a ranking',
-        aimyBlock({ text: 'The same numbers the dashboard shows today, as counts. Whether per-person numbers stay in Talent is decision D5; the research leans to team views here and coaching one person at a time in AiMY QA.', from: 'the UI/UX plan, P6' }) +
+        aimyBlock({ text: 'The same numbers the dashboard shows today, as counts of work, never a ranking. Talent shows the team; coaching one person happens one to one, in AiMY QA.', from: 'decision D5, from the research (R6)' }) +
         '<p class="t-acts"><button class="s-inline-btn" type="button"' + goAttr({ on: 'team' }) + '>Open the team pipeline, stage by stage</button></p>' +
         '<div class="t-tbl" role="table" aria-label="By recruiter"><div class="t-tbl-row t-tbl-head" role="row"><span role="columnheader">Recruiter</span><span role="columnheader">Open requisitions</span><span role="columnheader">People in progress</span><span role="columnheader">Days to send profiles</span></div>' +
         RECRUITERS.slice().sort((x, y) => x.name.localeCompare(y.name)).map((rc) => { const mineR = reqs.filter((q) => q.rec === rc.id);
@@ -9839,8 +9890,9 @@
   }
   /* ══ THE TEAM PIPELINE, BY RECRUITER (AIMY-2901) ═════════════════════════
      The HR Manager's view of the team's open work: one equal card per
-     recruiter, in alphabetical order (never a ranking: decision D5 is still
-     open, and the research leans to team views over per-person numbers).
+     recruiter, in alphabetical order (never a ranking: decision D5, settled
+     3 Dec. Rank incentives cut productivity 14% in a field experiment,
+     Bandiera, Barankay and Rasul; AiMY Sales coaches one person in AiMY QA).
      Each card counts work, not people's worth: positions, people at each
      stage, the ones held past a set number of business days, and when they
      last moved anything. A stage count opens its people here, in place. The
@@ -9944,7 +9996,9 @@
     }).join('');
     return '<div class="s-home">' + head + scope + '</section>' + team + drill +
       '<section class="s-block s-block-wide" aria-label="By recruiter"><div class="s-camp-list-head"><h2 class="s-block-h">By recruiter</h2><span class="s-block-say">alphabetical · press a count to see who it is</span></div>' +
-        '<div class="b-grid t-tp-grid">' + cards + '</div></section>' +
+        '<div class="b-grid t-tp-grid">' + cards + '</div>' +
+        /* D5, decided 3 Dec: the team here, one person's coaching in AiMY QA. */
+        '<p class="b-vfoot t-tp-d5">Talent shows the team’s work, never a ranking. Coaching one person happens one to one, in <a href="https://design-aimy-qa.aimy.flairstech.com/" target="_blank" rel="noopener">AiMY QA</a>.</p></section>' +
     '</div>';
   }
   function deskHome() { return isHM() ? hmHome() : isHR() ? hrHome() : isClient() ? clientHome() : isBU() ? buHome() : homePage(); }
@@ -11243,6 +11297,7 @@
       '<div class="proto-sec">' +
         '<div class="proto-h">Language session (AIMY-2942)</div>' +
         '<button class="proto-link" type="button" data-sess-proto="open">Take it as the candidate</button>' +
+        '<button class="proto-link" type="button" data-sess-proto="open-de">Take the German one</button>' +
         '<button class="proto-link" type="button" data-sess-proto="net">' + (sessV() && sessV().net === 'lost' ? 'Bring the connection back' : 'Drop the connection') + '</button>' +
         '<button class="proto-link" type="button" data-sess-proto="late">Jump to the last 5 minutes</button>' +
         '<button class="proto-link" type="button" data-sess-proto="out">Run out the time</button>' +

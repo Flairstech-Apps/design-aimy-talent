@@ -1137,6 +1137,8 @@ body.is-portal .aimy-overlay { display: none !important; }
 .t-mh .is-ok svg, .t-mh .is-ok .t-mh-st { color: var(--ok-text, var(--ok)); }
 .t-mh .is-part svg, .t-mh .is-part .t-mh-st, .t-mh .is-doubt svg, .t-mh .is-doubt .t-mh-st { color: var(--warn-text, var(--warn)); }
 .t-mh-n.is-doubt { color: var(--warn-text, var(--warn)); }
+/* Not met: a must-have an interview checked and did not find (3 Dec). Red, with a cross and the words. */
+.t-mh .is-miss svg, .t-mh .is-miss .t-mh-st, .t-mh-n.is-miss { color: var(--err-text, var(--err)); }
 .t-mh .is-unk svg, .t-mh .is-unk .t-mh-st { color: var(--ink-muted); }
 /* The detail, as the prototype's menus are drawn. A bridge over the gap
    lets the pointer travel from the line into it. */
@@ -2888,3 +2890,7 @@ button.t-tp-cell:focus-visible { outline: 2px solid var(--accent); outline-offse
 /* A short window: nothing pinned, so the chat keeps the room. */
 @media (max-height: 760px) { .t-sess-head, .t-sess-dock, .t-sess-side { position: static; box-shadow: none; } }
 @media (prefers-reduced-motion: reduce) { .t-wave i, .t-sess-mic.is-rec { animation: none; } .t-sess-fill { transition: none; } }
+
+/* D5, settled 3 Dec: the team pipeline says where one person's coaching lives. */
+.t-tp-d5 { margin-top: 16px; }
+.t-tp-d5 a { color: var(--accent-text); }
