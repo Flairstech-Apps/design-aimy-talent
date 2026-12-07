@@ -2600,6 +2600,9 @@
     const narrowed = !!(rqQ || S.find || stK);
     const reqsIn = mine().map((q) => ({ q: q, n: everyone.concat(owedAll).filter((c) => c.req === q.id).length })).filter((x) => x.n);
     const clear = '<button class="t-inline-link" type="button" data-cfclear>Show everyone</button>';
+    /* YOUR CANDIDATES, SAID (7 Dec): with Found by AiMY over them, your own
+       list gets its own head, so its cuts never read as the found people's. */
+    const found = findFound() + rvResults();
     return '<div class="s-home">' +
       '<section class="s-block s-block-wide">' +
         /* TWO ROWS (Engy, 6 Nov): the title with its tools on the right, as
@@ -2623,7 +2626,9 @@
         '</div>' +
         '</div>' +
         /* What AiMY found from its chat, under the title, while a search is on. */
-        findFound() + rvResults() +
+        found +
+        (found ? '<div class="s-camp-list-head t-yours"><h2 class="s-block-h" id="yourCands" tabindex="-1">Your candidates</h2>' +
+          '<span class="s-block-say">the people on your open requisitions, where each one stands</span></div>' : '') +
         '<div class="b-cuts b-cuts-row">' + QCUTS.map((x) => '<button class="filter-chip' + (x.k === cut ? ' active' : '') + '" type="button" aria-pressed="' + (x.k === cut) + '"' + keep({ q: x.k === 'all' ? undefined : x.k }) + '>' +
           esc(x.label) + '<span class="b-cut-n">' + n(x.k) + '</span></button>').join('') +
         '</div>' +
@@ -7556,7 +7561,7 @@
        preferred, so a silent CV does not hide good people. */
     if (auto) { const st = poolStats(cl); cl.forEach((c, k) => { if (FIND.src.pool && st.n > 0 && st.per[k] < 5) c.need = false; }); }
     FIND.crit = cl.map((c) => String(c.t).trim()); FIND.need = cl.map((c) => !!c.need);
-    FIND.done = {}; FIND.why = {}; FIND.flagOpen = null; FIND.tab = 'pool'; SEL.find = {};
+    FIND.done = {}; FIND.why = {}; FIND.flagOpen = null; FIND.tab = 'pool'; FIND.all = false; SEL.find = {};
     RV = { crit: null, res: null };
     const res = gatherFind(FIND.crit);
     const job = { name: name, at: nowTime(), state: 'running', desk: DESK, saved: !!saved, req: FIND.req, res: res, out: FIND.out, more: FIND.more, fresh: fresh || null };
@@ -7617,13 +7622,15 @@
           ' title="' + esc(searchCrit(x).join(' · ') + '. Last run ' + sayWhen(lastRun(x)) + '.') + '">' + esc(x.name) +
           (n ? '<span class="b-cut-n">' + n + ' new</span>' : '') + '</button>'; }).join('') + '</div>';
   }
+  /* Your own list is always under the found people: one press takes you there. */
+  const TO_CANDS = '<button class="t-inline-link t-to-cands" type="button" data-to-cands>Your candidates' + svg('down', 12) + '</button>';
   function findFound() {
     const job = FIND.bg;
     /* One Found by AiMY: while the chat has narrowed your own people, that
        block leads and says this search in one line (rvResults). */
     if (RV.res) return '';
     const chips = savedChips(job);
-    const head = (say) => '<div class="s-camp-list-head"><h2 class="s-block-h">Found by AiMY</h2><span class="s-block-say">' + say + '</span></div>';
+    const head = (say) => '<div class="s-camp-list-head"><h2 class="s-block-h">Found by AiMY</h2>' + (job ? TO_CANDS : '') + '<span class="s-block-say">' + say + '</span></div>';
     const wrap = (inner) => '<div class="t-found" role="region" aria-label="Found by AiMY">' + inner + '</div>';
     /* Nothing searched yet: your saved searches, one press each. */
     /* One Found by AiMY (7 Dec): while the chat has narrowed your people, the
@@ -7896,6 +7903,11 @@
     const fresh = (x) => !!(FIND.bg && FIND.bg.fresh && x.pid && FIND.bg.fresh.indexOf(x.pid) >= 0);
     const pool = FIND.res.filter((x) => x.src === 'pool').sort((a, b) => fresh(b) - fresh(a)), web = FIND.res.filter((x) => x.src !== 'pool');
     const tab = findTab();
+    /* The first five, then Show all (7 Dec): fifteen rows pushed your own
+       candidates out of sight. */
+    const lim = FIND.all ? Infinity : 5;
+    const more = (list, where) => list.length > 5 ? '<p class="t-found-more"><button class="t-inline-link" type="button" data-find-all aria-expanded="' + !!FIND.all + '">' +
+      (FIND.all ? 'Show the first 5' : 'Show all ' + list.length + ' ' + where) + '</button></p>' : '';
     const open = DB.reqs.filter(isOpen).filter((r) => isHR() || r.rec === DESK);
     const n = selN('find'), left = FIND.res.filter((x) => inTab(x) && !FIND.done[x.i]).length;
     const q = FIND.req ? DB.reqById[FIND.req] : null;
@@ -7914,21 +7926,21 @@
       (FIND.done[x.i] ? '' : selBox('find', x.i, x.name)) + '</div>' + (FIND.why[x.i] ? why(x) : '') + '</div>';
     const add = (x) => FIND.done[x.i] ? '<span class="sub">Added to ' + esc(FIND.done[x.i]) + '</span>' : findAddBtn(x);
     const rows = tab === 'pool'
-      ? pool.map((x, k) => row(x, k, '<div class="av" aria-hidden="true">' + esc(initials(x.name)) + '</div><div><h4>' + esc(x.name) + '</h4>' +
+      ? pool.slice(0, lim).map((x, k) => row(x, k, '<div class="av" aria-hidden="true">' + esc(initials(x.name)) + '</div><div><h4>' + esc(x.name) + '</h4>' +
           /* Who they are first, then how they fit, then last time (7 Dec: every
              row read "Bilingual Support Agent, rejected", the same for all). */
           '<div class="sub t-find-who">' + esc([x.at, plural(x.years, 'year'), x.place].filter(Boolean).join(' · ')) + '</div>' +
           '<div class="sub">' + esc(known(x)) + '</div>' +
           '<div class="sub">Before: ' + esc(x.before || x.was) + (x.last ? ', ' + esc(x.last) : '') + '</div></div>',
-          (fresh(x) ? rcChip('New since last run', 'acc') : '') + (/^Withdrew/.test(x.consent) ? rcChip('Ask first', 'warn') : rcChip('Warm', 'ok')).replace(/^<span/, '<span title="' + esc(x.consent) + '"') + add(x))).join('') +
+          (fresh(x) ? rcChip('New since last run', 'acc') : '') + (/^Withdrew/.test(x.consent) ? rcChip('Ask first', 'warn') : rcChip('Warm', 'ok')).replace(/^<span/, '<span title="' + esc(x.consent) + '"') + add(x))).join('') + more(pool, 'in your pool') +
         (web.length ? '<div class="divider">Web prospects · not candidates until they reply</div>' +
           '<div class="person"><div class="av g" aria-hidden="true">' + svg('globe', 15) + '</div><div><h4>' + plural(web.length, 'public profile') + '</h4><div class="sub">Source shown on each · minimal data kept · nobody contacted</div></div>' +
             '<div class="row" style="gap:8px">' + rcChip('Prospect', 'dash') + rcBtn('See them', 'data-find-tab="web"', 'small') + '</div></div>' : '')
-      : web.map((x, k) => row(x, k, '<div class="av g" aria-hidden="true">' + svg('globe', 15) + '</div><div><h4>' + esc(x.name) + '</h4><div class="sub">' + esc(x.at) + ' · ' + esc(known(x)) + ' · ' + esc(x.page) + ', ' + esc(x.link.indexOf('/') > 0 ? x.link : x.link.split(', ').pop()) +
+      : web.slice(0, lim).map((x, k) => row(x, k, '<div class="av g" aria-hidden="true">' + svg('globe', 15) + '</div><div><h4>' + esc(x.name) + '</h4><div class="sub">' + esc(x.at) + ' · ' + esc(known(x)) + ' · ' + esc(x.page) + ', ' + esc(x.link.indexOf('/') > 0 ? x.link : x.link.split(', ').pop()) +
           ', read ' + esc(sayWhen(x.seen)) + (x.emailFrom ? ' · work email from ' + esc(x.emailFrom) : '') + '</div></div>',
           (x.flag ? rcChip('Reported: ' + lower(FLAG_WHY.filter((f) => f[0] === x.flag)[0][1]), 'warn') : rcChip('Prospect', 'dash')) +
           (x.flag ? '' : rcBtn('Wrong data?', 'data-find-flag="' + x.i + '" aria-expanded="' + (FIND.flagOpen === x.i) + '"', 'quiet')) + add(x)) +
-        (FIND.flagOpen === x.i ? '<div class="reasons t-flag" role="group" aria-label="What is wrong">' + FLAG_WHY.map((f) => '<button class="chip" type="button" data-find-flagwhy="' + x.i + '|' + f[0] + '">' + esc(f[1]) + '</button>').join('') + '</div>' : '')).join('');
+        (FIND.flagOpen === x.i ? '<div class="reasons t-flag" role="group" aria-label="What is wrong">' + FLAG_WHY.map((f) => '<button class="chip" type="button" data-find-flagwhy="' + x.i + '|' + f[0] + '">' + esc(f[1]) + '</button>').join('') + '</div>' : '')).join('') + more(web, 'on public pages');
     return '<section class="rc s-block-wide" aria-label="What I found">' +
       '<div class="tabs" role="tablist">' + [['pool', 'In your pool', pool.length], ['web', 'Web prospects', web.length]].map((t) =>
         (t[0] === tab ? '<button class="on" type="button" role="tab" aria-selected="true"' : '<button type="button" role="tab" aria-selected="false"') + ' data-find-tab="' + t[0] + '">' + t[1] + '<b>' + t[2] + '</b></button>').join('') + '</div>' +
@@ -9864,15 +9876,17 @@
   function rvResults() {
     if (!RV.res) return '';
     const chips = rvLabels(RV.crit).map((l) => '<button class="filter-chip active t-rvw-chip" type="button" data-rv-drop="' + esc(l[0]) + '" aria-label="' + esc((l[0] === 'left' ? 'Switch to ' + (RV.crit.left ? 'people in progress' : 'people who left') : 'Take off ' + l[1])) + '">' + esc(l[1]) + (l[0] === 'left' ? svg('loop', 12) : svg('x', 12)) + '</button>').join('');
-    return '<div class="t-found" role="region" aria-label="Found by AiMY"><div class="s-camp-list-head"><h2 class="s-block-h">Found by AiMY</h2><span class="s-block-say">' + plural(RV.res.length, 'person', 'people') + ' · asked in the chat, refined there too</span></div>' + savedChips(null) +
+    return '<div class="t-found" role="region" aria-label="Found by AiMY"><div class="s-camp-list-head"><h2 class="s-block-h">Found by AiMY</h2>' + TO_CANDS + '<span class="s-block-say">' + plural(RV.res.length, 'person', 'people') + ' · asked in the chat, refined there too</span></div>' + savedChips(null) +
       (FIND.bg ? '<p class="t-found-also">' + (FIND.bg.state === 'running' ? 'I’m still searching for “' + esc(FIND.bg.name) + '” in the background; the bell rings when they’re in.'
           : 'Your search for “' + esc(FIND.bg.name) + '” is in: ' + plural(FIND.res.length, 'person', 'people') + '. <button class="t-inline-link" type="button" data-rv-clear>Show them</button>') + '</p>' : '') +
       /* The filters on the left, its two moves on the right, in one row (Engy, 2 Dec). */
       '<div class="t-found-row"><div class="b-cuts t-rvw-chips" role="group" aria-label="What AiMY searched for">' + chips + '</div>' +
         (RV.res.length ? '<div class="t-rvw-bar"><button class="s-insight-lnk primary" type="button" data-rv-save>Save as a list</button><button class="b-ghost" type="button" data-rv-clear>Clear the search</button></div>' : '') + '</div>' +
       (RV.res.length ? '' +
-        '<div class="b-grid">' + RV.res.slice(0, 12).map((p, i) => '<div class="b-slot">' + candCard(p, i) + '</div>').join('') + '</div>' +
-        (RV.res.length > 12 ? '<p class="b-vfoot">' + (RV.res.length - 12) + ' more. Save the list to see everyone, or narrow it in the chat.</p>' : '')
+        '<div class="b-grid">' + RV.res.slice(0, RV.all ? 12 : 4).map((p, i) => '<div class="b-slot">' + candCard(p, i) + '</div>').join('') + '</div>' +
+        (RV.res.length > 4 ? '<p class="t-found-more"><button class="t-inline-link" type="button" data-rv-all aria-expanded="' + !!RV.all + '">' +
+          (RV.all ? 'Show the first 4' : 'Show ' + (RV.res.length > 12 ? '12 of ' + RV.res.length : 'all ' + RV.res.length)) + '</button></p>' : '') +
+        (RV.all && RV.res.length > 12 ? '<p class="b-vfoot">' + (RV.res.length - 12) + ' more. Save the list to see everyone, or narrow it in the chat.</p>' : '')
         : '<p class="s-none t-rvw-none">Nobody matches all of these. Take a filter off above, or tell AiMY what to change. <button class="t-inline-link" type="button" data-rv-clear>Clear the search</button></p>') + '</div>';
   }
   function rvLists() {
@@ -11786,7 +11800,7 @@
     if ((el = at('[data-sel-all]'))) {
       const k = val('data-sel-all');
       if (k === 'tell') untold().forEach((c) => { SEL.tell[c.id] = true; });
-      if (k === 'find') FIND.res.filter((x) => inTab(x) && !FIND.done[x.i]).forEach((x) => { SEL.find[x.i] = true; });
+      if (k === 'find') { FIND.all = true; FIND.res.filter((x) => inTab(x) && !FIND.done[x.i]).forEach((x) => { SEL.find[x.i] = true; }); }
       if (k === 'sourced') queue().filter((c) => queueCut(c) === 'new').forEach((c) => { SEL.sourced[c.id] = true; });
       paint(); return;
     }
@@ -11873,6 +11887,9 @@
     if ((el = at('[data-find-flagwhy]'))) { const p = two('data-find-flagwhy'); flagFind(Number(p[0]), p[1]); return; }
     if ((el = at('[data-find-save]'))) { saveSearch(); return; }
     if ((el = at('[data-search-run]'))) { runSearch(val('data-search-run')); return; }
+    if ((el = at('[data-find-all]'))) { FIND.all = !FIND.all; paint(); return; }
+    if ((el = at('[data-rv-all]'))) { RV.all = !RV.all; paint(); return; }
+    if ((el = at('[data-to-cands]'))) { const h = byId('yourCands'); if (h) { h.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); h.focus({ preventScroll: true }); } return; }
     if ((el = at('[data-search-see]'))) { runSearch(val('data-search-see'), true); return; }
     if ((el = at('[data-search-del]'))) { delSearch(val('data-search-del')); return; }
     if ((el = at('[data-find-tab]'))) { FIND.tab = val('data-find-tab'); paint(); return; }

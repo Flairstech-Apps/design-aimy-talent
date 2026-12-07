@@ -2874,3 +2874,10 @@ button.t-tp-cell:focus-visible { outline: 2px solid var(--accent); outline-offse
   .topnav-bell.is-ringing svg, .t-found-in .t-found-row, .t-found-in .rc .tabs, .t-found-in .rc .person, .t-ss-chips .t-ss-new { animation: none; }
   .aimy-tip { transition: opacity var(--t-fast) linear; transform: none; }
 }
+/* Your candidates under Found by AiMY (7 Dec): a head of their own, a jump
+   to it from the found people, and the found people five at a time. */
+.t-to-cands { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-sm); }
+.t-yours { margin-top: 4px; }
+.t-yours .s-block-h:focus-visible { outline: 2px solid var(--brand); outline-offset: 4px; border-radius: 4px; }
+#yourCands { scroll-margin-top: 8px; }
+.t-found-more { margin: 10px 0 0; font-size: var(--fs-sm); }
