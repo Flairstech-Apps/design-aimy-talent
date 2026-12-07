@@ -7850,9 +7850,15 @@
       return '<div class="b-slot">' + draftCard(x, i, { crit: FIND.crit }, true, { kind: kind, key: 'g', foot: foot }) + '</div>';
     };
     const list = tab === 'pool' ? pool : web;
+    /* Select many, act once (M7): one press adds them all, one Undo. The bar
+       sits under the cuts and stays at the top while you pick down the cards
+       (7 Dec: pinned to the bottom it floated over the middle of the cards). */
+    const bar = batchBar('find', q ? '<button class="s-insight-lnk primary" type="button" data-find-sel="' + q.id + '">Add ' + n + ' to ' + esc(q.title) + '</button>'
+      : '<span class="b-menu-wrap"><button class="s-insight-lnk primary b-menu-open" type="button" data-pickopen="faSel" aria-haspopup="menu">Add ' + n + ' to a requisition' + svg('down', 14) + '</button>' +
+        '<div class="b-menu" id="faSel" role="menu" hidden>' + open.map((r) => '<button class="b-menu-item" type="button" role="menuitem" data-find-sel="' + r.id + '"><span class="b-menu-name">' + esc(r.title) + '</span><span class="tel-menu-cc">' + esc(accOf(r).name) + '</span></button>').join('') + '</div></span>');
     return '<section class="t-found-cards" aria-label="What I found">' +
       '<div class="b-cuts b-cuts-row" role="group" aria-label="Where they were found">' + [['pool', 'In your pool', pool.length], ['web', 'On public pages', web.length]].map((t) =>
-        '<button class="filter-chip' + (t[0] === tab ? ' active' : '') + '" type="button" aria-pressed="' + (t[0] === tab) + '" data-find-tab="' + t[0] + '">' + t[1] + '<span class="b-cut-n">' + t[2] + '</span></button>').join('') + '</div>' +
+        '<button class="filter-chip' + (t[0] === tab ? ' active' : '') + '" type="button" aria-pressed="' + (t[0] === tab) + '" data-find-tab="' + t[0] + '">' + t[1] + '<span class="b-cut-n">' + t[2] + '</span></button>').join('') + '</div>' + bar +
       (tab === 'web' && web.length ? '<p class="b-vfoot t-found-note">Prospects: they haven’t applied or agreed to anything, so they aren’t candidates until they reply.</p>' : '') +
       (list.length ? '<div class="b-grid">' + list.map(card).join('') + '</div>'
         : '<p class="s-none">' + (tab === 'pool' ? 'Nobody in your pool meets any of these. Look on public pages, or ask AiMY with fewer needs.' : 'Nobody on public pages meets any of these. Ask AiMY with fewer needs.') + '</p>') +
@@ -7863,10 +7869,6 @@
         '<span class="t-acts">' + (left ? rcBtn('Select all ' + left, 'data-sel-all="find"', 'small') : '') +
           (q && FIND.res.some((x) => !FIND.done[x.i]) ? rcBtn('Add the 5 strongest to ' + q.title, 'data-find-top', 'primary') : '') + '</span></div>' +
       (D.gone.length ? rcNote('ban', plural(D.gone.length, 'person', 'people') + ' asked to be deleted. They stay out of every search.') : '') +
-      /* Select many, act once (M7): one press adds them all, one Undo. */
-      batchBar('find', q ? '<button class="s-insight-lnk primary" type="button" data-find-sel="' + q.id + '">Add ' + n + ' to ' + esc(q.title) + '</button>'
-        : '<span class="b-menu-wrap"><button class="s-insight-lnk primary b-menu-open" type="button" data-pickopen="faSel" aria-haspopup="menu">Add ' + n + ' to a requisition' + svg('down', 14) + '</button>' +
-          '<div class="b-menu" id="faSel" role="menu" hidden>' + open.map((r) => '<button class="b-menu-item" type="button" role="menuitem" data-find-sel="' + r.id + '"><span class="b-menu-name">' + esc(r.title) + '</span><span class="tel-menu-cc">' + esc(accOf(r).name) + '</span></button>').join('') + '</div></span>') +
     '</section>';
   }
   function findAddBtn(x) {

@@ -2211,9 +2211,9 @@ article.b-qcard .b-qcard-role { padding-top: 4px; color: var(--d100); }
 /* In the flow, at the end of the search (10 Nov): pinned above AiMY's composer
    it floated over the needs in a short window. The page's 96px foot keeps it
    clear of the composer once scrolled to. */
-/* Select many, act once: the bar stays in view while you pick down the list,
-   clear of AiMY's composer. */
-[aria-label="What I found"] .t-batch { position: sticky; bottom: calc(110px + var(--safe-bottom, 0px)); z-index: 5; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28); }
+/* Select many, act once: under the cuts, the bar stays at the top while you
+   pick down the cards, never over them mid-screen. */
+[aria-label="What I found"] .t-batch { position: sticky; top: -20px; z-index: 5; margin: 0 0 14px; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28); }
 /* Results beside the search when the page has room for both. */
 @container (max-width: 640px) {
   /* The line full width, its remove beside it; Required or Preferred and the count under it. */
