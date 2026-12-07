@@ -646,7 +646,7 @@ body.is-portal .aimy-overlay { display: none !important; }
   --raised-see: color-mix(in srgb, var(--card-bg-raised) 85%, transparent);
 }
 .type-card, .s-start, .b-find, .t-iv, .t-msg, .t-prop,
-.rc .card, .rc .tile, .rc .search {
+.rc .card, .rc .tile {
   background: var(--card-see) !important;
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
@@ -712,7 +712,6 @@ body.is-portal .aimy-overlay { display: none !important; }
 .rc .tabs span{font-size:15px;font-weight:600;color:var(--t3);padding-bottom:8px}
 .rc .tabs span b{font-size:12px;color:var(--accent-label);margin-left:4px}
 .rc .tabs span.on{color:var(--t1);border-bottom:2px solid var(--t1)}
-.rc .search{display:flex;align-items:center;gap:8px;background:var(--card-bg);border:1px solid var(--line2);border-radius:999px;padding:9px 14px;color:var(--t1)}
 .rc .person{display:grid;grid-template-columns:34px 1fr auto;gap:12px;align-items:center;padding:11px 0;border-top:1px solid var(--line)}
 .rc .av{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:600;font-size:12px;color:#fff;background:linear-gradient(135deg,#7c3aed,#3369ff)}
 .rc .av.g{background:var(--raised);color:var(--t3)}
@@ -896,7 +895,6 @@ body.is-portal .aimy-overlay { display: none !important; }
   .rc .person > .row { grid-column: 2 / -1; flex-wrap: wrap; }
   .rc .person > .reasons .chip { white-space: normal; }
   .rc .btn { white-space: normal; text-align: left; }
-  .rc .search { flex-wrap: wrap; border-radius: 14px; }
 }
 
 /* ══ CLOSING THE CALL PANEL ═══════════════════════════════════════════════
@@ -2832,3 +2830,47 @@ button.t-tp-cell:focus-visible { outline: 2px solid var(--accent); outline-offse
 /* D5, settled 3 Dec: the team pipeline says where one person's coaching lives. */
 .t-tp-d5 { margin-top: 16px; }
 .t-tp-d5 a { color: var(--accent-text); }
+
+/* ══ A SEARCH, START TO END (7 Dec) ═════════════════════════════════════
+   The bell rings when it is in (AiMY UI's NotificationBell: Knowledge's
+   nt-ring and nt-peek, values from @flairstech-aimy/tokens micro.css). */
+.topnav-bell.is-ringing svg { transform-origin: 50% 8%; animation: t-bell-ring 600ms var(--ease-out) both; }
+@keyframes t-bell-ring {
+  0% { transform: rotate(0); } 15% { transform: rotate(14deg); } 32% { transform: rotate(-11deg); }
+  50% { transform: rotate(7deg); } 68% { transform: rotate(-4deg); } 84% { transform: rotate(2deg); } 100% { transform: rotate(0); }
+}
+.aimy-tip {
+  position: fixed; z-index: 965; display: flex; align-items: center; gap: 8px;
+  max-width: min(20rem, calc(100vw - 2rem)); height: 34px; padding: 0 14px; border-radius: var(--r-pill);
+  background: var(--card-bg); color: var(--ink-primary);
+  box-shadow: var(--shadow-md), inset 0 0 0 1px var(--card-border-hover);
+  font-size: var(--fs-xs); white-space: nowrap; pointer-events: none;
+  transform-origin: var(--tip-x, 50%) 0; opacity: 0; transform: translateY(-6px) scale(0.96);
+  transition: opacity var(--t-fast) var(--ease-out), transform var(--t-fast) var(--ease-out);
+}
+.aimy-tip.is-on { opacity: 1; transform: none; transition-duration: var(--t-base); }
+.aimy-tip::before {
+  content: ""; position: absolute; top: -5px; inset-inline-start: calc(var(--tip-x, 50%) - 5px);
+  width: 10px; height: 10px; background: var(--card-bg); transform: rotate(45deg);
+  border-radius: 2px 0 0 0; box-shadow: -1px -1px 0 var(--card-border-hover);
+}
+.aimy-tip > span { overflow: hidden; text-overflow: ellipsis; }
+.aimy-tip b { font-weight: var(--fw-semibold); }
+.aimy-tip svg { flex: none; color: var(--accent); }
+/* The people rise in once, 40ms apart (the page's own reveal values). */
+.t-found-in .t-found-row, .t-found-in .rc .tabs { animation: t-found-in var(--reveal-dur) var(--ease-out) both; }
+.t-found-in .rc .person { animation: t-found-in var(--reveal-dur) var(--ease-out) both; }
+.t-found-in .rc .person:nth-child(2) { animation-delay: calc(var(--stagger) * 1); }
+.t-found-in .rc .person:nth-child(3) { animation-delay: calc(var(--stagger) * 2); }
+.t-found-in .rc .person:nth-child(4) { animation-delay: calc(var(--stagger) * 3); }
+.t-found-in .rc .person:nth-child(5) { animation-delay: calc(var(--stagger) * 4); }
+.t-found-in .rc .person:nth-child(n+6) { animation-delay: calc(var(--stagger) * 5); }
+@keyframes t-found-in { from { opacity: 0; filter: blur(var(--reveal-blur)); transform: translateY(8px); } to { opacity: 1; filter: blur(0); transform: none; } }
+.t-found-also { margin: 0 0 12px; font-size: var(--fs-sm); color: var(--d100); }
+/* A search just saved: its chip pops into the row, so you see where it went. */
+.t-ss-chips .t-ss-new { animation: t-ss-pop 360ms var(--ease-out) both; }
+@keyframes t-ss-pop { 0% { opacity: 0; transform: scale(0.6); filter: blur(2px); } 60% { opacity: 1; transform: scale(1.06); filter: blur(0); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .topnav-bell.is-ringing svg, .t-found-in .t-found-row, .t-found-in .rc .tabs, .t-found-in .rc .person, .t-ss-chips .t-ss-new { animation: none; }
+  .aimy-tip { transition: opacity var(--t-fast) linear; transform: none; }
+}
