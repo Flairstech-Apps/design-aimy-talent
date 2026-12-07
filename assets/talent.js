@@ -2627,7 +2627,7 @@
         '</div>' +
         /* What AiMY found from its chat, under the title, while a search is on. */
         found +
-        (found ? '<div class="s-camp-list-head t-yours"><h2 class="s-block-h" id="yourCands" tabindex="-1">Your candidates</h2>' +
+        (found ? '<div class="s-camp-list-head t-yours"><h2 class="s-block-h">Your candidates</h2>' +
           '<span class="s-block-say">the people on your open requisitions, where each one stands</span></div>' : '') +
         '<div class="b-cuts b-cuts-row">' + QCUTS.map((x) => '<button class="filter-chip' + (x.k === cut ? ' active' : '') + '" type="button" aria-pressed="' + (x.k === cut) + '"' + keep({ q: x.k === 'all' ? undefined : x.k }) + '>' +
           esc(x.label) + '<span class="b-cut-n">' + n(x.k) + '</span></button>').join('') +
@@ -7622,15 +7622,13 @@
           ' title="' + esc(searchCrit(x).join(' · ') + '. Last run ' + sayWhen(lastRun(x)) + '.') + '">' + esc(x.name) +
           (n ? '<span class="b-cut-n">' + n + ' new</span>' : '') + '</button>'; }).join('') + '</div>';
   }
-  /* Your own list is always under the found people: one press takes you there. */
-  const TO_CANDS = '<button class="t-inline-link t-to-cands" type="button" data-to-cands>Your candidates' + svg('down', 12) + '</button>';
   function findFound() {
     const job = FIND.bg;
     /* One Found by AiMY: while the chat has narrowed your own people, that
        block leads and says this search in one line (rvResults). */
     if (RV.res) return '';
     const chips = savedChips(job);
-    const head = (say) => '<div class="s-camp-list-head"><h2 class="s-block-h">Found by AiMY</h2>' + (job ? TO_CANDS : '') + '<span class="s-block-say">' + say + '</span></div>';
+    const head = (say) => '<div class="s-camp-list-head"><h2 class="s-block-h">Found by AiMY</h2><span class="s-block-say">' + say + '</span></div>';
     const wrap = (inner) => '<div class="t-found" role="region" aria-label="Found by AiMY">' + inner + '</div>';
     /* Nothing searched yet: your saved searches, one press each. */
     /* One Found by AiMY (7 Dec): while the chat has narrowed your people, the
@@ -9876,7 +9874,7 @@
   function rvResults() {
     if (!RV.res) return '';
     const chips = rvLabels(RV.crit).map((l) => '<button class="filter-chip active t-rvw-chip" type="button" data-rv-drop="' + esc(l[0]) + '" aria-label="' + esc((l[0] === 'left' ? 'Switch to ' + (RV.crit.left ? 'people in progress' : 'people who left') : 'Take off ' + l[1])) + '">' + esc(l[1]) + (l[0] === 'left' ? svg('loop', 12) : svg('x', 12)) + '</button>').join('');
-    return '<div class="t-found" role="region" aria-label="Found by AiMY"><div class="s-camp-list-head"><h2 class="s-block-h">Found by AiMY</h2>' + TO_CANDS + '<span class="s-block-say">' + plural(RV.res.length, 'person', 'people') + ' · asked in the chat, refined there too</span></div>' + savedChips(null) +
+    return '<div class="t-found" role="region" aria-label="Found by AiMY"><div class="s-camp-list-head"><h2 class="s-block-h">Found by AiMY</h2><span class="s-block-say">' + plural(RV.res.length, 'person', 'people') + ' · asked in the chat, refined there too</span></div>' + savedChips(null) +
       (FIND.bg ? '<p class="t-found-also">' + (FIND.bg.state === 'running' ? 'I’m still searching for “' + esc(FIND.bg.name) + '” in the background; the bell rings when they’re in.'
           : 'Your search for “' + esc(FIND.bg.name) + '” is in: ' + plural(FIND.res.length, 'person', 'people') + '. <button class="t-inline-link" type="button" data-rv-clear>Show them</button>') + '</p>' : '') +
       /* The filters on the left, its two moves on the right, in one row (Engy, 2 Dec). */
@@ -11889,7 +11887,6 @@
     if ((el = at('[data-search-run]'))) { runSearch(val('data-search-run')); return; }
     if ((el = at('[data-find-all]'))) { FIND.all = !FIND.all; paint(); return; }
     if ((el = at('[data-rv-all]'))) { RV.all = !RV.all; paint(); return; }
-    if ((el = at('[data-to-cands]'))) { const h = byId('yourCands'); if (h) { h.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); h.focus({ preventScroll: true }); } return; }
     if ((el = at('[data-search-see]'))) { runSearch(val('data-search-see'), true); return; }
     if ((el = at('[data-search-del]'))) { delSearch(val('data-search-del')); return; }
     if ((el = at('[data-find-tab]'))) { FIND.tab = val('data-find-tab'); paint(); return; }
