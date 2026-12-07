@@ -7324,7 +7324,9 @@
     const lp = FIND.mode === 'like' ? pastOf(FIND.like) : null;
     const lr = lp && ROLES.filter((r) => r.title === lp.title)[0];
     if (lr) return lr.must.slice();
-    if (FIND.req && DB.reqById[FIND.req]) return DB.reqById[FIND.req].must.slice();
+    /* A description you wrote stays yours: a requisition picked beside it
+       offers its must-haves (reqMore), it never replaces them (7 Dec). */
+    if (FIND.mode !== 'text' && FIND.req && DB.reqById[FIND.req]) return DB.reqById[FIND.req].must.slice();
     const t = FIND.q || '';
     const out = KEYS_TO_MUST.filter((x) => x[0].test(t)).map((x) => x[1]);
     const y = /(\d+)\+?\s*years?/i.exec(t);
@@ -7352,6 +7354,13 @@
   }
   /* What they need: each line, how many in the pool show it (amber under
      five), and Required or Preferred beside it, not across the page. */
+  /* Redraw what the description feeds, keeping the box (and its caret) as it is. */
+  function findRefresh() {
+    if (FIND.step === 'results') { findLive(); const r = document.querySelector('[aria-label="What I found"]'); if (r) r.outerHTML = sourcingCard(); }
+    const b = byId('findCrit'); if (b) b.outerHTML = critBlock();
+    const f = byId('findBar'); if (f) f.outerHTML = findBar();
+    const w = byId('wrapFind'); if (w) w.classList.remove('is-reading');
+  }
   function critBlock() {
     const cl = critList(), lp = FIND.mode === 'like' ? pastOf(FIND.like) : null, q = FIND.req ? DB.reqById[FIND.req] : null;
     const from = lp ? 'from ' + lp.name + '’s role' : FIND.mode === 'req' && q ? 'from the success profile for ' + q.title : FIND.q.trim() ? 'read from what you wrote' : '';
@@ -7371,7 +7380,25 @@
         '<button class="t-crit-x" type="button" data-crit-del="' + i + '" aria-label="Remove ' + esc(c.t) + '">' + svg('x', 14) + '</button></div>').join('') +
       (cl.length < 8 ? '<div class="t-crit-row t-crit-add"><input class="b-draft-in t-crit-in" type="text" id="critNew" placeholder="Add a need, like Arabic and English" aria-label="Add a need" spellcheck="false">' +
         '<button class="b-ghost" type="button" data-crit-add>Add</button></div>' : '') +
+      reqMore(cl, q) +
     '</div>';
+  }
+  /* WHAT THE REQUISITION ALSO ASKS (Engy's UX pass, 7 Dec): with a
+     description written and a requisition picked, its must-haves that the
+     description does not already cover are offered in one press, never
+     swapped in over what you wrote. */
+  const needWords = (s) => String(s).toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/)
+    .filter((w) => w.length > 3 && !/^(years?|with|from|than|above|experience|fluent|written|spoken)$/.test(w));
+  const needSame = (a, b) => { const B = needWords(b); return needWords(a).some((w) => B.indexOf(w) >= 0); };
+  function reqExtra(cl, q) {
+    if (FIND.mode !== 'text' || !q) return [];
+    return (q.must || []).filter((m) => !cl.some((c) => needSame(c.t, m)));
+  }
+  function reqMore(cl, q) {
+    const more = reqExtra(cl, q);
+    if (!more.length) return '';
+    return '<p class="t-crit-more">' + esc(q.title) + ' also asks for ' + andSay(more.map((m) => '<b>' + esc(m) + '</b>')) + '. ' +
+      '<button class="s-inline-btn" type="button" data-crit-req>' + (more.length === 1 ? 'Add it' : 'Add them') + '</button></p>';
   }
   /* REPORT WRONG DATA (R3, R8): a public page can be about someone else,
      or out of date. A report keeps that page from being used for them
@@ -7394,13 +7421,28 @@
     SEL.find = {};
     FIND.res = gatherFind(crit);
     paint();
+    findSee('Searching');
     clearInterval(FIND.timer);
     const steps = findSteps();
     FIND.timer = setInterval(() => {
       FIND.i++;
-      if (FIND.i >= steps.length) { clearInterval(FIND.timer); FIND.step = 'results'; FIND.reveal = true; }
+      const done = FIND.i >= steps.length;
+      if (done) { clearInterval(FIND.timer); FIND.step = 'results'; FIND.reveal = true; }
       if (S.on === 'find') paint();
+      if (done && S.on === 'find') { const pool = FIND.res.filter((x) => x.src === 'pool').length;
+        const say = byId('findSay'); if (say) say.textContent = 'I found ' + plural(FIND.res.length, 'person', 'people') + ': ' + pool + ' in your pool, ' + (FIND.res.length - pool) + ' on public pages.';
+        findSee('What I found'); }
     }, 620);
+  }
+  /* On a laptop the search and its results land under the form, out of sight
+     (7 Dec): bring them up unless they are already in view. */
+  function findSee(label, always) {
+    const el = document.querySelector('[aria-label="' + label + '"]'), sc = byId('pageScroll');
+    if (!el || !sc) return;
+    const top = el.getBoundingClientRect().top;
+    if (!always && top < window.innerHeight * 0.6) return;
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    sc.scrollTo({ top: sc.scrollTop + top - 80, behavior: reduce ? 'auto' : 'smooth' });
   }
   /* Who comes back for these criteria, from the sources FIND has on: the
      pool first, the web second, one list. Shared by the Find tab and the
@@ -7430,7 +7472,8 @@
     /* Everyone in the pool for the role's family, read against the needs; the
        strongest come back first (9 Nov: it was the seven most recent). */
     if (FIND.src.pool) poolOf(fam).forEach((c) => {
-      fromPerson(c, 'pool', { pid: c.pid, cvDay: c.applied, was: reqOf(c).title + ', ' + EXIT[c.exit].label.toLowerCase(), consent: c.exit === 'withdrew' ? 'Withdrew last time. Ask before calling.' : 'Applied before and agreed to hear about other roles.' });
+      fromPerson(c, 'pool', { pid: c.pid, cvDay: c.applied, was: reqOf(c).title + ', ' + EXIT[c.exit].label.toLowerCase(),
+        before: reqOf(c).title, last: lastTime(c).replace(/ last time$/, ''), consent: c.exit === 'withdrew' ? 'Withdrew last time. Ask before calling.' : 'Applied before and agreed to hear about other roles.' });
     });
     const make1 = (n) => {
       for (let i = 0; i < n; i++) {
@@ -7713,12 +7756,14 @@
     const where = (x) => accOf(x).name + (twin(x) ? ', opened ' + sayDay(x.opened) : '');
     const tok = (id, text) => '<span class="b-menu-wrap t-tok-wrap"><button class="t-tok" type="button" data-pickopen="' + id + '" aria-haspopup="menu" aria-expanded="false">' + esc(text) + svg('down') + '</button>';
     const who = FIND.mode === 'like' ? (lp ? 'people like ' + lp.name : 'people like…') : FIND.mode === 'text' ? 'people who fit your description' : 'anyone who fits';
+    /* Describing who you need comes first (7 Dec: it was the last item,
+       under five past candidates); a requisition's profile and someone who
+       left follow. */
     const whoMenu = tok('fLike', who) + '<div class="b-menu t-rpt-menu t-tok-menu" id="fLike" role="menu" hidden>' +
-      (left.length ? '<p class="t-tok-g">Like someone who left</p>' + left.map((p) => '<button class="b-menu-item' + (lp && lp.id === p.id ? ' is-on' : '') + '" type="button" role="menuitem" data-find-like="' + p.id + '">' +
-        '<span class="b-menu-name">' + esc(p.name) + '</span><span class="tel-menu-cc">' + esc(p.title + ' · ' + accOf(p).name) + '</span></button>').join('') : '') +
-      '<p class="t-tok-g">Or</p>' +
+      '<button class="b-menu-item' + (FIND.mode === 'text' ? ' is-on' : '') + '" type="button" role="menuitem" data-find-mode="text"><span class="b-menu-name">Describe them</span><span class="tel-menu-cc">a job description, a CV, or skills</span></button>' +
       '<button class="b-menu-item' + (FIND.mode === 'req' ? ' is-on' : '') + '" type="button" role="menuitem" data-find-mode="req"><span class="b-menu-name">Anyone who fits</span><span class="tel-menu-cc">read against the requisition</span></button>' +
-      '<button class="b-menu-item' + (FIND.mode === 'text' ? ' is-on' : '') + '" type="button" role="menuitem" data-find-mode="text"><span class="b-menu-name">Describe them</span><span class="tel-menu-cc">a job description, a CV, or skills</span></button></div></span>';
+      (left.length ? '<p class="t-tok-g">Or like someone who left</p>' + left.map((p) => '<button class="b-menu-item' + (lp && lp.id === p.id ? ' is-on' : '') + '" type="button" role="menuitem" data-find-like="' + p.id + '">' +
+        '<span class="b-menu-name">' + esc(p.name) + '</span><span class="tel-menu-cc">' + esc(p.title + ' · ' + accOf(p).name) + '</span></button>').join('') : '') + '</div></span>';
     const reqMenu = tok('fReq', q ? q.title + ' · ' + where(q) : FIND.mode === 'text' ? 'no requisition yet' : 'a requisition') + '<div class="b-menu t-rpt-menu t-tok-menu" id="fReq" role="menu" hidden>' +
       (open.length > 6 ? '<input class="t-field t-tok-q" type="search" data-find-reqq placeholder="Search ' + open.length + ' open requisitions" aria-label="Search open requisitions">' : '') +
       open.map((x) => '<button class="b-menu-item' + (q && q.id === x.id ? ' is-on' : '') + '" type="button" role="menuitem" data-find-req="' + x.id + '">' +
@@ -7732,7 +7777,7 @@
     return '<div class="t-find-brief">Find ' + whoMenu + ' for ' + reqMenu + ' in <span class="t-find-look">' + esc(look.length ? listSay(look) : 'nowhere yet') + '</span></div>' +
       (sub ? '<p class="t-find-sub">' + esc(sub) + '</p>' : '') +
       (FIND.mode === 'text' ? '<div class="t-input-wrap" id="wrapFind"><textarea class="dial-input t-area t-input t-findq" rows="3" data-find-q aria-label="What to look for" ' +
-        'placeholder="Paste a job description or a CV, or list skills: German, Zendesk, SQL, 3 years">' + esc(FIND.q) + '</textarea>' +
+        'placeholder="Describe who you need, or paste a job description or a CV. For example: German, Zendesk, SQL, 3 years">' + esc(FIND.q) + '</textarea>' +
         '<p class="t-error-msg">Tell me what to look for.</p></div>' : '');
   }
   /* The sources as switches. Apollo finds nobody: it adds a work email to the
@@ -7751,13 +7796,20 @@
     const cl = critList().filter((c) => String(c.t).trim());
     const st = poolStats(cl);
     const reqN = cl.filter((c) => c.need).length;
-    const say = !cl.length ? 'Pick where to start, and I’ll draft the needs for you.'
+    const pool = FIND.res.filter((x) => x.src === 'pool').length, web = FIND.res.length - pool;
+    /* After a search, the card says what came back and takes you to it
+       (7 Dec: on a laptop the results land under the form, out of sight). */
+    if (FIND.step === 'results') return '<div class="t-find-bar" id="findBar"><p class="t-find-bar-say">I found <b>' + plural(FIND.res.length, 'person', 'people') + '</b>: ' +
+      pool + ' in your pool, ' + web + ' on public pages, the best match first.<small>Change a need above and the list follows it.</small></p><span class="t-acts">' +
+      '<button class="b-ghost" type="button" data-find-save>Save this search</button><button class="b-ghost" type="button" data-find-go>Search again</button>' +
+      '<button class="btn btn-brand btn-sm" type="button" data-find-see>See them</button></span></div>';
+    const say = !cl.length ? (FIND.mode === 'text' ? 'Describe who you need above, and I’ll read it into needs.' : 'Pick where to start, and I’ll draft the needs for you.')
       : !FIND.src.pool ? 'Your pool is off, so I’ll search public pages only.'
       : reqN ? 'I found <b>' + plural(st.all, 'person', 'people') + '</b> in your pool who ' + (st.all === 1 ? 'meets' : 'meet') + ' every required need' + (st.some ? ', and ' + st.some + ' more who meet some of it.' : '.')
       : 'I found <b>' + plural(st.some, 'person', 'people') + '</b> in your pool who ' + (st.some === 1 ? 'meets' : 'meet') + ' some of it. Nothing is marked required.';
     const sub = cl.length > 6 ? plural(cl.length, 'need') + '. Past six, most profiles are silent on enough of them that the strongest people read as weak.'
       : FIND.src.web ? 'When you search, I’ll add prospects from public pages' + (FIND.src.apollo ? ', with work emails from Apollo.' : '.') : 'Public pages are off, so I’ll only look at people we already know.';
-    return '<div class="t-find-bar"><p class="t-find-bar-say">' + say + '<small>' + esc(sub) + '</small></p><span class="t-acts">' +
+    return '<div class="t-find-bar" id="findBar"><p class="t-find-bar-say">' + say + '<small>' + esc(sub) + '</small></p><span class="t-acts">' +
       (cl.length ? '<button class="b-ghost" type="button" data-find-save>Save this search</button>' : '') +
       '<button class="btn btn-brand btn-sm" type="button" data-find-go>' + (FIND.step === 'results' ? 'Search again' : 'Find candidates') + '</button></span></div>';
   }
@@ -7784,7 +7836,9 @@
       const p = leavers().filter((x) => x.title === q.title && x.acc === q.acc)[0];
       Object.assign(FIND, { from: S.req, req: S.req, mode: p ? 'like' : 'req', like: p ? p.id : FIND.like, drafted: true, step: 'ask' });
     }
-    if (!FIND.mode) FIND.mode = leavers().length ? 'like' : 'req';
+    /* Find opens on the text box (7 Dec): describing who you need is the
+       common way in, so the box is there before anything is picked. */
+    if (!FIND.mode) FIND.mode = 'text';
     let body = '';
     if (FIND.step === 'searching') {
       const steps = findSteps();
@@ -7917,8 +7971,13 @@
       (FIND.done[x.i] ? '' : selBox('find', x.i, x.name)) + '</div>' + (FIND.why[x.i] ? why(x) : '') + '</div>';
     const add = (x) => FIND.done[x.i] ? '<span class="sub">Added to ' + esc(FIND.done[x.i]) + '</span>' : findAddBtn(x);
     const rows = tab === 'pool'
-      ? pool.map((x, k) => row(x, k, '<div class="av" aria-hidden="true">' + esc(initials(x.name)) + '</div><div><h4>' + esc(x.name) + '</h4><div class="sub">' + esc(x.was) + ' · ' + esc(known(x)) + ' · ' + esc(x.consent) + '</div></div>',
-          (/^Withdrew/.test(x.consent) ? rcChip('Ask first', 'warn') : rcChip('Warm', 'ok')) + add(x))).join('') +
+      ? pool.map((x, k) => row(x, k, '<div class="av" aria-hidden="true">' + esc(initials(x.name)) + '</div><div><h4>' + esc(x.name) + '</h4>' +
+          /* Who they are first, then how they fit, then last time (7 Dec: every
+             row read "Bilingual Support Agent, rejected", the same for all). */
+          '<div class="sub t-find-who">' + esc([x.at, plural(x.years, 'year'), x.place].filter(Boolean).join(' · ')) + '</div>' +
+          '<div class="sub">' + esc(known(x)) + '</div>' +
+          '<div class="sub">Before: ' + esc(x.before || x.was) + (x.last ? ', ' + esc(x.last) : '') + '</div></div>',
+          (/^Withdrew/.test(x.consent) ? rcChip('Ask first', 'warn') : rcChip('Warm', 'ok')).replace(/^<span/, '<span title="' + esc(x.consent) + '"') + add(x))).join('') +
         (web.length ? '<div class="divider">Web prospects · not candidates until they reply</div>' +
           '<div class="person"><div class="av g" aria-hidden="true">' + svg('globe', 15) + '</div><div><h4>' + plural(web.length, 'public profile') + '</h4><div class="sub">Source shown on each · minimal data kept · nobody contacted</div></div>' +
             '<div class="row" style="gap:8px">' + rcChip('Prospect', 'dash') + rcBtn('See them', 'data-find-tab="web"', 'small') + '</div></div>' : '')
@@ -11832,8 +11891,19 @@
       FIND.req = k;
       /* No one picked, or another role than the person who left: read against the requisition. */
       if (FIND.mode === 'like' && q && (!lp || lp.title !== q.title || lp.acc !== q.acc)) FIND.mode = 'req';
-      FIND.step = 'ask'; paint(); return;
+      /* Keep what was found (7 Dec: picking a requisition wiped the results). */
+      if (FIND.step === 'results') findLive(); else FIND.step = 'ask';
+      paint(); return;
     }
+    if ((el = at('[data-crit-req]'))) {
+      const q = DB.reqById[FIND.req], more = q ? reqExtra(critList(), q) : [], had = critList().length;
+      if (!more.length) return;
+      more.forEach((m) => critList().push({ t: m, need: true }));
+      findLive(); paint();
+      toast('Added ' + plural(more.length, 'need') + ' from ' + q.title, () => { critList().splice(had); findLive(); paint(); },FIND.step === 'results' ? 'The list follows them.' : 'Search when you’re ready.');
+      return;
+    }
+    if ((el = at('[data-find-see]'))) { findSee('What I found', true); const h = document.querySelector('[aria-label="What I found"] [role="tab"][aria-selected="true"]'); if (h) h.focus({ preventScroll: true }); return; }
     if ((el = at('[data-find-mode]'))) { const m = val('data-find-mode'); FIND.mode = m; FIND.step = 'ask'; if (m !== 'req') FIND.req = m === 'like' && pastOf(FIND.like) ? (reqFor(pastOf(FIND.like)) || {}).id || null : null; paint(); return; }
     if ((el = at('[data-find-like]'))) { const p = pastOf(val('data-find-like')); FIND.like = p.id; FIND.mode = 'like'; FIND.req = (reqFor(p) || {}).id || null; FIND.step = 'ask'; paint(); return; }
     if ((el = at('[data-find-run]'))) { FIND.drafted = false; runFind(); return; }
@@ -12334,7 +12404,7 @@
     if (e.target.matches('[data-cv-file]')) intakeRead(f ? f.name : null);
     /* Only the criteria are redrawn, so a press on Find candidates that
        ends the typing still lands. */
-    if (e.target.matches('[data-find-q]')) { const b = byId('findCrit'); if (b) b.outerHTML = critBlock(); }
+    if (e.target.matches('[data-find-q]')) { clearTimeout(FIND.readT); findRefresh(); }
     if (e.target.matches('[data-apply-file]')) applyRead(f ? f.name : null);
     if (e.target.matches('[data-el-file]')) elRead(f ? f.name : null);
   });
@@ -12344,7 +12414,8 @@
     if (t.matches('[data-ed]') && EDIT) { EDIT.f[g('data-ed')] = t.value; return; }
     if (t.matches('[data-dr-text]')) { const x = turnById(g('data-dr-text')); if (x && !x.done) { x.text = t.value; saveChats(); } return; }
     if (t.matches('[data-in]') && INTAKE && INTAKE.f) { INTAKE.f[g('data-in')] = t.value; return; }
-    if (t.matches('[data-find-q]')) { FIND.q = t.value; return; }
+    /* Read as you type (7 Dec): the needs used to appear only once the box lost focus. */
+    if (t.matches('[data-find-q]')) { FIND.q = t.value; const w = byId('wrapFind'); if (w) w.classList.add('is-reading'); clearTimeout(FIND.readT); FIND.readT = setTimeout(findRefresh, 600); return; }
     if (t.id === 'elNote' && EL) { EL.note = t.value; return; }
     if (t.id === 'sessWrite') { const n = byId('sessCount'), w = sWords(t.value).length; if (n) n.textContent = plural(w, 'word') + ' · ' + plural(t.value.length, 'character'); return; }
     if (t.matches('[data-menu-q]')) {
