@@ -2790,6 +2790,12 @@ article.b-qcard .b-qcard-role { padding-top: 4px; color: var(--d100); }
 .t-rvw-card .tc-summary { margin: 0; }
 .t-rvw-acts { justify-content: flex-end; gap: 8px; }
 .t-rvw-none { margin-top: 8px; }
+/* Saved searches (7 Dec): over Found by AiMY, where a run lands. What each
+   asks for, when it last ran, and Delete as a quiet link apart from the rest. */
+.t-saved { margin: 8px 0 24px; padding-bottom: 24px; border-bottom: 1px solid var(--card-border); }
+.t-ss-card .tc-summary { color: var(--d100); }
+.t-ss-meta { margin: 6px 0 0; font-size: var(--fs-xs); color: var(--d100); }
+.t-ss-card .t-ss-del { margin-inline-end: auto; }
 
 /* ══ THE TEAM PIPELINE (AIMY-2901) ════════════════════════════════════════
    One stage strip for the team and for each recruiter: a cell per stage,

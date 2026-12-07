@@ -1359,7 +1359,7 @@
       .split(DESKS.dina.name + '’s template').join('the approved template').split(DESKS.dina.name + '’s <b>').join('the approved <b>')
       .split(DESKS.dina.name + '’s ').join('the HR Manager’s ');
     Object.keys(D.waAi).forEach((k) => { const r = D.waAi[k]; ['why', 'heldWhy'].forEach((f) => { r[f] = unname(r[f]); }); if (r.checks) r.checks.forEach((x) => { x.t = unname(x.t); }); });
-    D.flags = D.flags || []; D.searches = D.searches || []; D.searchRun = D.searchRun || {}; D.searchGone = D.searchGone || [];
+    D.flags = D.flags || []; D.searches = D.searches || []; D.searchRun = D.searchRun || {}; D.searchTold = D.searchTold || {}; D.searchGone = D.searchGone || [];
     Object.keys(D.tpl).forEach((k) => { TEMPLATE[k] = D.tpl[k].slice(); });
     /* A SENT ANSWER LASTS UNTIL THE PROTOTYPE RESTARTS (Engy, 29 Oct), so
        the send can be shown again: everyone it went to is owed it again on
@@ -2623,7 +2623,7 @@
         '</div>' +
         '</div>' +
         /* What AiMY found from its chat, under the title, while a search is on. */
-        findFound() + rvResults() +
+        savedSearches() + findFound() + rvResults() +
         '<div class="b-cuts b-cuts-row">' + QCUTS.map((x) => '<button class="filter-chip' + (x.k === cut ? ' active' : '') + '" type="button" aria-pressed="' + (x.k === cut) + '"' + keep({ q: x.k === 'all' ? undefined : x.k }) + '>' +
           esc(x.label) + '<span class="b-cut-n">' + n(x.k) + '</span></button>').join('') +
         '</div>' +
@@ -7548,7 +7548,7 @@
      Candidates under Found by AiMY, where they are reviewed and added. One
      search at a time: a new one replaces the last. */
   const FIND_WAIT = 5000;
-  function bgFind(cl, name, auto, saved) {
+  function bgFind(cl, name, auto, saved, fresh) {
     clearTimeout(FIND.timer);
     cl = cl.filter((c) => String(c.t).trim());
     if (!cl.length) return;
@@ -7559,15 +7559,18 @@
     FIND.done = {}; FIND.why = {}; FIND.flagOpen = null; FIND.tab = 'pool'; SEL.find = {};
     RV = { crit: null, res: null };
     const res = gatherFind(FIND.crit);
-    const job = { name: name, at: nowTime(), state: 'running', desk: DESK, saved: !!saved, req: FIND.req, res: res, out: FIND.out, more: FIND.more };
+    const job = { name: name, at: nowTime(), state: 'running', desk: DESK, saved: !!saved, req: FIND.req, res: res, out: FIND.out, more: FIND.more, fresh: fresh || null };
     FIND.res = []; FIND.bg = job;
+    /* Already run this morning: open it at once, without telling you again. */
+    if (fresh) { findDone(job, true); return; }
     paint();
     FIND.timer = setTimeout(() => findDone(job), FIND_WAIT);
   }
-  function findDone(job) {
+  function findDone(job, quiet) {
     if (FIND.bg !== job) return;
     FIND.res = job.res; FIND.out = job.out; FIND.more = job.more; FIND.req = job.req;
     job.state = 'done';
+    if (quiet) { paint(); return; }
     const n = job.res.length, pool = job.res.filter((x) => x.src === 'pool').length, web = n - pool;
     const say = n ? plural(n, 'person', 'people') + ' for “' + job.name + '”: ' + pool + ' in your pool, ' + web + ' on public pages.' : 'Nobody met any of “' + job.name + '”, in your pool or on public pages.';
     job.news = tellDesk(job.desk, { type: 'Search done', sev: 'p3', body: say, cta: n ? 'See them' : 'Open Candidates', go: { on: 'cands' } });
@@ -7605,7 +7608,7 @@
       '<div class="t-found-row"><p class="t-found-run" role="status">' + mark(14) + '<span><span class="t-shimmer" data-text="Searching your pool, then public pages">Searching your pool, then public pages</span>' +
         ' for “' + esc(job.name) + '”. Keep working: the bell tells you when they’re in.<small>' + needs + '</small></span></p>' +
         '<div class="t-rvw-bar"><button class="b-ghost" type="button" data-find-stop>Stop the search</button></div></div></div>';
-    return '<div class="t-found" role="region" aria-label="Found by AiMY">' + head(plural(FIND.res.length, 'person', 'people') + ' · searched at ' + esc(job.at) + (job.saved ? ', your saved search' : ', asked in the chat')) +
+    return '<div class="t-found" role="region" aria-label="Found by AiMY">' + head(plural(FIND.res.length, 'person', 'people') + (job.fresh && job.fresh.length ? ', ' + job.fresh.length + ' new since it last ran' : '') + ' · searched at ' + esc(job.at) + (job.saved ? ', your saved search' : ', asked in the chat')) +
       '<div class="t-found-row"><p class="t-found-needs"><b>Read against</b> ' + needs + '</p><div class="t-rvw-bar">' +
         (FIND.res.length ? '<button class="s-insight-lnk primary" type="button" data-find-list>Save as a list</button>' : '') +
         '<button class="b-ghost" type="button" data-find-save>Save this search</button><button class="b-ghost" type="button" data-find-clear>Clear</button></div></div>' +
@@ -7758,45 +7761,66 @@
   }
   /* ══ SAVED SEARCHES THAT SAY WHAT IS NEW (Find, 29 Oct; R3) ══════════════
      A search is kept with where it started, its criteria and its sources.
-     Each time Find opens it is run again quietly, and anyone in the pool
-     who left a requisition after it was last run counts as new: said on
-     the row and as the count on the Find candidates tab. Running it marks
-     them seen. One sample search ships, so the count has something to say. */
+     Each morning it is run again quietly, and anyone in the pool who left
+     a requisition after it was last run counts as new: said on its card
+     under Saved searches and once in the bell. Running it marks them seen. One sample search ships, so the count has something to say. */
   const SEED_SEARCHES = [{ id: 'ss1', name: 'Support people with German or SQL', mode: 'text', q: 'German, Zendesk, SQL, 2 years', req: null, like: null, cl: null,
-    src: { pool: true, web: true, apollo: true, signal: false }, day: -4, by: 'omar' }];
+    src: { pool: true, web: true, apollo: true, signal: false }, day: -6, by: 'omar' }];
   const searches = () => SEED_SEARCHES.filter((x) => D.searchGone.indexOf(x.id) < 0).concat(D.searches).filter((x) => x.by === DESK || isHR());
   const lastRun = (x) => (D.searchRun[x.id] != null ? D.searchRun[x.id] : x.day);
-  /* Runs a saved search without touching the page's own search. */
-  function searchRes(x) {
-    /* out and more are what the page's own search counted; running a saved one must not overwrite them. */
+  /* Reads a saved search without touching the page's own search: out and
+     more are what the page's own search counted, and must not be overwritten. */
+  function withSearch(x, fn) {
     const keep = { q: FIND.q, req: FIND.req, mode: FIND.mode, like: FIND.like, src: FIND.src, need: FIND.need, out: FIND.out, more: FIND.more };
     Object.assign(FIND, { q: x.q || '', req: x.req, mode: x.mode, like: x.like, src: x.src, need: x.cl ? x.cl.map((c) => !!c.need) : null });
-    const crit = x.cl ? x.cl.map((c) => c.t) : findCriteria();
-    const res = crit.length ? gatherFind(crit) : [];
-    Object.assign(FIND, keep);
-    return res;
+    try { return fn(); } finally { Object.assign(FIND, keep); }
+  }
+  /* What a saved search asks for, in its own words. */
+  const searchCrit = (x) => x.cl ? x.cl.map((c) => c.t + (c.need ? '' : ' (preferred)')) : withSearch(x, findCriteria);
+  function searchRes(x) {
+    return withSearch(x, () => { const crit = x.cl ? x.cl.map((c) => c.t) : findCriteria(); return crit.length ? gatherFind(crit) : []; });
   }
   /* New in the pool: they left a requisition after the search last ran. */
   const searchNew = (x) => searchRes(x).filter((r) => r.src === 'pool' && r.pid && DB.cands.some((c) => c.pid === r.pid && c.exit && -c.since > lastRun(x)));
   function saveSearch() {
     const job = FIND.bg;
     if (!job || !FIND.crit || !FIND.crit.length) return;
-    if (searches().some((y) => y.name === job.name && y.by === DESK)) { toast('Already saved', null, '“' + job.name + '” is in Your lists below.'); return; }
+    if (searches().some((y) => y.name === job.name && y.by === DESK)) { toast('Already saved', null, '“' + job.name + '” is under Saved searches.'); return; }
     const x = { id: uid('ss'), name: job.name, mode: FIND.mode, q: FIND.q, req: job.req, like: FIND.like, cl: FIND.crit.map((t, k) => ({ t: t, need: !!FIND.need[k] })),
       src: Object.assign({}, FIND.src), day: 0, by: DESK };
     D.searches.push(x); save(); paint();
-    toast('Search saved', () => { D.searches = D.searches.filter((y) => y !== x); save(); paint(); }, 'It’s in Your lists below. Run it again any time; the bell tells you when it’s done.');
+    toast('Search saved', () => { D.searches = D.searches.filter((y) => y !== x); save(); paint(); }, 'It’s under Saved searches. I’ll rerun it every morning and tell you in the bell when someone new matches.');
   }
-  /* A saved search runs in the background too (7 Dec), from wherever you are. */
-  function runSearch(id) {
+  /* A saved search runs in the background too (7 Dec), from wherever you
+     are. `see` opens what the morning rerun already found: no wait, and the
+     people new since the last run marked and first. */
+  function runSearch(id, see) {
     const x = searches().filter((y) => y.id === id)[0];
     if (!x) return;
+    const fresh = see ? searchNew(x).map((r) => r.pid) : null;
     Object.assign(FIND, { q: x.q || '', req: x.req, mode: x.mode, like: x.like, src: Object.assign({}, x.src) });
     const auto = !x.cl;
     const cl = x.cl ? x.cl.map((c) => ({ t: c.t, need: c.need })) : findCriteria().map((t) => ({ t: t, need: true }));
-    D.searchRun[x.id] = 0; save();
-    bgFind(cl, x.name, auto, true);
-    toast('Running “' + x.name + '”', null, 'Keep working. The bell tells you when it’s done.');
+    D.searchRun[x.id] = 0; delete D.searchTold[x.id]; save();
+    if (S.on !== 'cands' || S.cand) go({ on: 'cands' });
+    byId('ntfPanel').hidden = true;
+    bgFind(cl, x.name, auto, true, fresh);
+    if (!see) toast('Running “' + x.name + '”', null, 'Keep working. The bell tells you when it’s done.');
+    /* The results land at the top of Candidates: take you there. */
+    const r = document.querySelector('[aria-label="Found by AiMY"]');
+    if (r) r.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }
+  /* SAVED SEARCHES WATCH FOR YOU (7 Dec): each morning (here, when Talent
+     opens) every saved search on this desk is rerun quietly, and anyone new
+     who matches is said once in the bell. */
+  function watchSearches() {
+    searches().filter((x) => x.by === DESK).forEach((x) => {
+      const n = searchNew(x).length;
+      if (!n || D.searchTold[x.id] === n) return;
+      D.searchTold[x.id] = n;
+      tellDesk(DESK, { type: 'Saved search', sev: 'p3', body: plural(n, 'new person matches', 'new people match') + ' “' + x.name + '” since it last ran.', cta: n === 1 ? 'See who’s new' : 'See the ' + n + ' new', act: 'data-search-see="' + x.id + '"' });
+    });
+    save();
   }
   function delSearch(id) {
     const x = searches().filter((y) => y.id === id)[0];
@@ -7826,7 +7850,9 @@
   const findTab = () => FIND.tab === 'web' && FIND.res.some((x) => x.src !== 'pool') || !FIND.res.some((x) => x.src === 'pool') ? 'web' : 'pool';
   const inTab = (x) => (findTab() === 'pool') === (x.src === 'pool');
   function sourcingCard() {
-    const pool = FIND.res.filter((x) => x.src === 'pool'), web = FIND.res.filter((x) => x.src !== 'pool');
+    /* From a saved search's morning rerun: who is new since it last ran comes first, marked. */
+    const fresh = (x) => !!(FIND.bg && FIND.bg.fresh && x.pid && FIND.bg.fresh.indexOf(x.pid) >= 0);
+    const pool = FIND.res.filter((x) => x.src === 'pool').sort((a, b) => fresh(b) - fresh(a)), web = FIND.res.filter((x) => x.src !== 'pool');
     const tab = findTab();
     const open = DB.reqs.filter(isOpen).filter((r) => isHR() || r.rec === DESK);
     const n = selN('find'), left = FIND.res.filter((x) => inTab(x) && !FIND.done[x.i]).length;
@@ -7852,7 +7878,7 @@
           '<div class="sub t-find-who">' + esc([x.at, plural(x.years, 'year'), x.place].filter(Boolean).join(' · ')) + '</div>' +
           '<div class="sub">' + esc(known(x)) + '</div>' +
           '<div class="sub">Before: ' + esc(x.before || x.was) + (x.last ? ', ' + esc(x.last) : '') + '</div></div>',
-          (/^Withdrew/.test(x.consent) ? rcChip('Ask first', 'warn') : rcChip('Warm', 'ok')).replace(/^<span/, '<span title="' + esc(x.consent) + '"') + add(x))).join('') +
+          (fresh(x) ? rcChip('New since last run', 'acc') : '') + (/^Withdrew/.test(x.consent) ? rcChip('Ask first', 'warn') : rcChip('Warm', 'ok')).replace(/^<span/, '<span title="' + esc(x.consent) + '"') + add(x))).join('') +
         (web.length ? '<div class="divider">Web prospects · not candidates until they reply</div>' +
           '<div class="person"><div class="av g" aria-hidden="true">' + svg('globe', 15) + '</div><div><h4>' + plural(web.length, 'public profile') + '</h4><div class="sub">Source shown on each · minimal data kept · nobody contacted</div></div>' +
             '<div class="row" style="gap:8px">' + rcChip('Prospect', 'dash') + rcBtn('See them', 'data-find-tab="web"', 'small') + '</div></div>' : '')
@@ -9806,22 +9832,44 @@
         (RV.res.length > 12 ? '<p class="b-vfoot">' + (RV.res.length - 12) + ' more. Save the list to see everyone, or narrow it in the chat.</p>' : '')
         : '<p class="s-none t-rvw-none">Nobody matches all of these. Take a filter off above, or tell AiMY what to change. <button class="t-inline-link" type="button" data-rv-clear>Clear the search</button></p>') + '</div>';
   }
+  /* SAVED SEARCHES (7 Dec): over Found by AiMY, where a run lands. Each card
+     says what it asks for and when it last ran, and its one main move
+     follows the news: See the new people, or Run now as a plain button.
+     Delete is a quiet link, apart from the rest (it has Undo). */
+  function savedSearches() {
+    const ss = searches();
+    if (!ss.length) return '';
+    const cards = ss.map((x, i) => {
+      const res = searchRes(x), n = searchNew(x).length, crit = searchCrit(x);
+      const needs = crit.slice(0, 3).join(' · ') + (crit.length > 3 ? ' · and ' + (crit.length - 3) + ' more' : '');
+      return '<div class="b-slot"><article class="type-card s-card b-qcard t-rvw-card t-ss-card" style="--i:' + Math.min(i, 8) + '">' +
+        '<div class="tc-head">' + (n ? tag(n + ' new', 'info') : tag('Nothing new', 'neutral')) + '</div>' +
+        '<div class="b-qcard-top"><span class="tc-title s-card-title">' + esc(x.name) + '</span></div>' +
+        '<p class="tc-summary">' + esc(needs) + '</p>' +
+        '<p class="t-ss-meta">Last run ' + esc(sayWhen(lastRun(x))) + ' · ' + plural(res.length, 'person', 'people') + ' found' + (x.by !== DESK ? ' · ' + esc(DESKS[x.by] ? DESKS[x.by].name : x.by) + '’s' : '') + '</p>' +
+        '<div class="tc-gov b-qcard-foot t-rvw-acts">' +
+          '<button class="t-inline-link t-ss-del" type="button" data-search-del="' + x.id + '" aria-label="Delete the saved search ' + esc(x.name) + '">Delete</button>' +
+          '<button class="b-ghost" type="button" data-rv-share="search|' + x.id + '">Share</button>' +
+          (n ? '<button class="s-insight-lnk primary" type="button" data-search-see="' + x.id + '">' + (n === 1 ? 'See who’s new' : 'See the ' + n + ' new') + '</button>'
+            : '<button class="b-ghost" type="button" data-search-run="' + x.id + '">Run now</button>') +
+        '</div></article></div>';
+    });
+    return '<div class="t-saved" role="region" aria-label="Saved searches"><div class="s-camp-list-head"><h2 class="s-block-h">Saved searches</h2>' +
+      '<span class="s-block-say">I rerun them every morning and tell you in the bell when someone new matches</span></div>' +
+      '<div class="b-grid">' + cards.join('') + '</div></div>';
+  }
   function rvLists() {
     const lists = D.lists.filter((l) => l.by === DESK || isHR()).slice().reverse();
-    const ss = searches();
-    if (!lists.length && !ss.length) return '';
+    if (!lists.length) return '';
     /* Equal cards, each with its one move. */
     const card = (i, head, title, say, acts) => '<div class="b-slot"><article class="type-card s-card b-qcard t-rvw-card" style="--i:' + Math.min(i, 8) + '">' +
       '<div class="tc-head">' + head + '</div><div class="b-qcard-top"><span class="tc-title s-card-title">' + esc(title) + '</span></div>' +
       '<p class="tc-summary">' + say + '</p><div class="tc-gov b-qcard-foot t-rvw-acts">' + acts + '</div></article></div>';
     const cards = lists.map((l, i) => card(i, tag('List', 'ok') + '<span class="b-kind">Saved ' + esc(sayWhen(l.day)) + '</span>', l.name,
         plural(l.res.length, 'person', 'people') + (l.req ? ' for ' + esc((DB.reqById[l.req] || {}).title || '') : '') + (l.crit && l.crit.length ? ' · ' + esc(l.crit.slice(0, 3).join(', ')) : ''),
-        '<button class="b-ghost" type="button" data-rv-share="list|' + l.id + '">Share</button><button class="s-insight-lnk primary" type="button"' + goAttr({ on: 'draft', list: l.id }) + '>Open</button>'))
-      .concat(ss.map((x, i) => { const n = searchNew(x).length;
-        return card(lists.length + i, tag('Saved search', 'neutral') + (n ? tag(n + ' new', 'info') : ''), x.name, n ? plural(n, 'person', 'people') + ' new in your pool since it last ran.' : 'Nothing new in your pool since it last ran.',
-          '<button class="b-ghost" type="button" data-search-del="' + x.id + '">Delete</button><button class="b-ghost" type="button" data-rv-share="search|' + x.id + '">Share</button><button class="s-insight-lnk primary" type="button" data-search-run="' + x.id + '">Run it</button>'); }));
+        '<button class="b-ghost" type="button" data-rv-share="list|' + l.id + '">Share</button><button class="s-insight-lnk primary" type="button"' + goAttr({ on: 'draft', list: l.id }) + '>Open</button>'));
     return '<section class="s-block s-block-wide" aria-label="Your lists"><div class="s-camp-list-head"><h2 class="s-block-h">Your lists</h2>' +
-        '<span class="s-block-say">the lists you saved, and searches that run again</span></div>' +
+        '<span class="s-block-say">people you kept from a search</span></div>' +
       '<div class="b-grid">' + cards.join('') + '</div></section>';
   }
   /* ══ THE TEAM PIPELINE, BY RECRUITER (AIMY-2901) ═════════════════════════
@@ -11349,7 +11397,7 @@
       '<div class="ntf-row-main"><div class="ntf-row-head"><span class="ntf-row-type">' + esc(n.type) + '</span>' +
         '<span class="ntf-row-when">' + esc(n.day === 0 ? 'today, ' + n.time : sayWhen(n.day)) + '</span></div>' +
         '<p class="ntf-row-body">' + esc(n.body) + '</p>' +
-        '<button class="ntf-row-cta" type="button"' + goAttr(n.go) + '>' + esc(n.cta) + '</button></div></li>').join('');
+        '<button class="ntf-row-cta" type="button"' + (n.act ? ' ' + n.act : goAttr(n.go)) + '>' + esc(n.cta) + '</button></div></li>').join('');
   }
   function paintBell() {
     paintBellRows();
@@ -11775,6 +11823,7 @@
     if ((el = at('[data-find-flagwhy]'))) { const p = two('data-find-flagwhy'); flagFind(Number(p[0]), p[1]); return; }
     if ((el = at('[data-find-save]'))) { saveSearch(); return; }
     if ((el = at('[data-search-run]'))) { runSearch(val('data-search-run')); return; }
+    if ((el = at('[data-search-see]'))) { runSearch(val('data-search-see'), true); return; }
     if ((el = at('[data-search-del]'))) { delSearch(val('data-search-del')); return; }
     if ((el = at('[data-find-tab]'))) { FIND.tab = val('data-find-tab'); paint(); return; }
     if ((el = at('[data-find-why]'))) { const i = val('data-find-why'); FIND.why[i] = !FIND.why[i]; paint(); return; }
@@ -12396,6 +12445,7 @@
   paint();
   /* A shared link to one chapter of the reports opens on it. */
   if (S.ch) { const k = S.ch; delete S.ch; history.replaceState(null, '', urlOf(S)); toChapter(k, true); }
+  watchSearches(); paintBell();
   /* A shared saved search runs on arrival; an old Find link for a requisition asks AiMY. */
   (function () { const run = new URLSearchParams(location.search).get('run');
     if (run) { history.replaceState(null, '', urlOf(S)); runSearch(run); } else if (FIND_FOR && (isRec() || isHR())) findChat(FIND_FOR, ''); })();
