@@ -2211,9 +2211,11 @@ article.b-qcard .b-qcard-role { padding-top: 4px; color: var(--d100); }
 /* In the flow, at the end of the search (10 Nov): pinned above AiMY's composer
    it floated over the needs in a short window. The page's 96px foot keeps it
    clear of the composer once scrolled to. */
-/* Select many, act once: under the cuts, the bar stays at the top while you
-   pick down the cards, never over them mid-screen. */
-[aria-label="What I found"] .t-batch { position: sticky; top: -20px; z-index: 5; margin: 0 0 14px; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28); }
+/* Find results, 7 Dec walkthrough: who each person is reads first. */
+.t-find-who { color: var(--d100); }
+/* Select many, act once: the bar stays in view while you pick down the list,
+   never over it mid-screen. */
+[aria-label="What I found"] .t-batch { position: sticky; top: -20px; z-index: 5; margin: 0 0 12px; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28); }
 /* Results beside the search when the page has room for both. */
 @container (max-width: 640px) {
   /* The line full width, its remove beside it; Required or Preferred and the count under it. */
@@ -2780,12 +2782,7 @@ article.b-qcard .b-qcard-role { padding-top: 4px; color: var(--d100); }
 .t-found-run small { display: block; margin-top: 2px; font-size: var(--fs-xs); color: var(--d100); }
 .t-found-needs { flex: 1 1 320px; min-width: 0; margin: 0; font-size: var(--fs-sm); color: var(--d100); }
 .t-found-needs b { margin-inline-end: 6px; color: var(--d50); font-weight: var(--fw-semibold); }
-.t-found-cards > .b-cuts-row { margin: 0 0 14px; }
-.t-found-cards .t-find-out { margin: 10px 0 0; }
-.t-found-cards > .t-found-note { margin: -4px 0 12px; }
-.t-found-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 14px; }
-.t-found-foot .b-vfoot { margin: 0; }
-.t-found-foot .t-acts { margin: 0; }
+.t-found .rc { margin-top: 0; }
 .t-rvw-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
 .t-rvw-chip { display: inline-flex; align-items: center; gap: 6px; }
 .t-rvw-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }

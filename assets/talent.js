@@ -7556,7 +7556,7 @@
        preferred, so a silent CV does not hide good people. */
     if (auto) { const st = poolStats(cl); cl.forEach((c, k) => { if (FIND.src.pool && st.n > 0 && st.per[k] < 5) c.need = false; }); }
     FIND.crit = cl.map((c) => String(c.t).trim()); FIND.need = cl.map((c) => !!c.need);
-    FIND.done = {}; FIND.flagOpen = null; FIND.tab = 'pool'; SEL.find = {};
+    FIND.done = {}; FIND.why = {}; FIND.flagOpen = null; FIND.tab = 'pool'; SEL.find = {};
     RV = { crit: null, res: null };
     const res = gatherFind(FIND.crit);
     const job = { name: name, at: nowTime(), state: 'running', desk: DESK, saved: !!saved, req: FIND.req, res: res, out: FIND.out, more: FIND.more };
@@ -7609,7 +7609,7 @@
       '<div class="t-found-row"><p class="t-found-needs"><b>Read against</b> ' + needs + '</p><div class="t-rvw-bar">' +
         (FIND.res.length ? '<button class="s-insight-lnk primary" type="button" data-find-list>Save as a list</button>' : '') +
         '<button class="b-ghost" type="button" data-find-save>Save this search</button><button class="b-ghost" type="button" data-find-clear>Clear</button></div></div>' +
-      foundCards() + '</div>';
+      sourcingCard() + '</div>';
   }
   /* The draft, or a saved shortlist (`?on=draft&list=`). */
   function draftPage() {
@@ -7658,12 +7658,12 @@
     if (tagOnly) return tag(v[0], v[1]);
     return aimyNote(say, null, 'AiMY’s read of ' + (x.src === 'pool' ? 'their history with us' : 'a public page, named on the card'));
   }
-  function draftCard(x, i, d, saved, o) {
+  function draftCard(x, i, d, saved) {
     const met = x.ev.filter((e) => e === 'm').length;
     const keep = saved || d.keep[x.i] !== false;
     return '<article class="type-card s-card b-qcard" style="--i:' + Math.min(i, 8) + '">' +
       '<div class="tc-head">' + tag(x.src === 'pool' ? 'Talent pool' : 'Prospect', x.src === 'pool' ? 'ok' : 'neutral') +
-        '<span class="b-kind">' + esc(o && o.kind != null ? o.kind : x.was || (x.page ? x.page + ' · ' + x.link : '')) + '</span></div>' +
+        '<span class="b-kind">' + esc(x.was || (x.page ? x.page + ' · ' + x.link : '')) + '</span></div>' +
       '<div class="b-qcard-top"><span class="tc-title s-card-title">' + esc(x.name) + '</span>' + shortRead(x, d.crit, true) + '</div>' +
       '<p class="tc-summary b-qcard-role">' + esc(x.at) + '</p>' +
       '<p class="b-qcard-where">' + fact('job', plural(x.years, 'year')) + fact('pin', x.place) + fact('lang', x.langs.join(', ')) + '</p>' +
@@ -7677,10 +7677,10 @@
         const rows = d.crit.map((m, k) => (x.ev[k] === 'm' ? { m: m, k: 'cv', on: 'Shown on ' + on + '.' }
           : x.ev[k] === 'p' ? { m: m, k: 'part', on: 'Partly shown on ' + on + '.' }
           : { m: m, k: 'unk', on: capFirst(on) + ' is silent on it. Ask them.' }));
-        return mhLine((o ? o.key : 'f' + (saved ? 's' : '')) + x.i, rows, { t: t, warn: pool && x.cvDay != null && x.cvDay < -180 }, pool ? null : { cv: 'On the page' }, on);
+        return mhLine('f' + (saved ? 's' : '') + x.i, rows, { t: t, warn: pool && x.cvDay != null && x.cvDay < -180 }, pool ? null : { cv: 'On the page' }, on);
       })() +
       '<p class="b-vfoot">' + esc(x.consent) + (x.email ? (x.emailFrom ? ' Work email from ' + esc(x.emailFrom) + '.' : ' Email on file.') : '') + '</p>' +
-      (o ? o.foot : saved ? '' : '<div class="tc-gov b-qcard-foot"><span></span><button class="filter-chip' + (keep ? ' active' : '') + '" type="button" data-keep="' + x.i + '" aria-pressed="' + keep + '">' + (keep ? svg('check', 12) + 'Keep' : 'Keep') + '</button></div>') +
+      (saved ? '' : '<div class="tc-gov b-qcard-foot"><span></span><button class="filter-chip' + (keep ? ' active' : '') + '" type="button" data-keep="' + x.i + '" aria-pressed="' + keep + '">' + (keep ? svg('check', 12) + 'Keep' : 'Keep') + '</button></div>') +
     '</article>';
   }
   /* Put the kept people on a requisition, as Find's own add does; one Undo
@@ -7825,50 +7825,61 @@
      press, with Undo. */
   const findTab = () => FIND.tab === 'web' && FIND.res.some((x) => x.src !== 'pool') || !FIND.res.some((x) => x.src === 'pool') ? 'web' : 'pool';
   const inTab = (x) => (findTab() === 'pool') === (x.src === 'pool');
-  /* WHO AiMY FOUND, AS CARDS (7 Dec): the same person card as everyone on
-     Candidates, so a found person reads like the people below, with where
-     they come from as the card's kind and Add in its foot. The pool and the
-     web are two cuts, as the queue's are; first contact, the counts left
-     out and Select many stay under them. */
-  function foundCards() {
+  function sourcingCard() {
     const pool = FIND.res.filter((x) => x.src === 'pool'), web = FIND.res.filter((x) => x.src !== 'pool');
     const tab = findTab();
     const open = DB.reqs.filter(isOpen).filter((r) => isHR() || r.rec === DESK);
     const n = selN('find'), left = FIND.res.filter((x) => inTab(x) && !FIND.done[x.i]).length;
     const q = FIND.req ? DB.reqById[FIND.req] : null;
+    const lp = FIND.mode === 'like' ? pastOf(FIND.like) : null;
+    const asked = FIND.q.trim() && FIND.mode === 'text' ? FIND.q.trim().split('\n')[0] : q ? 'People who fit ' + q.title : lp ? 'Like ' + lp.name + ', ' + lp.title : 'People who fit what you wrote';
     const out = FIND.out || { pool: 0, web: 0 };
     const mails = web.filter((x) => x.emailFrom).length;
-    const flagged = (x) => x.flag ? FLAG_WHY.filter((f) => f[0] === x.flag)[0][1] : '';
-    const card = (x, i) => {
-      const kind = x.src === 'pool' ? 'Before: ' + (x.before || x.was) + (x.last ? ', ' + x.last : '')
-        : x.page + ', ' + (x.link.indexOf('/') > 0 ? x.link : x.link.split(', ').pop()) + (x.emailFrom ? ' · work email from ' + x.emailFrom : '');
-      const foot = '<div class="tc-gov b-qcard-foot">' + (FIND.done[x.i] ? '<span class="b-kind">Added to ' + esc(FIND.done[x.i]) + '</span><span></span>'
-          : selBox('find', x.i, x.name) + '<span class="t-acts">' +
-            (x.src === 'pool' ? '' : x.flag ? tag('Reported: ' + lower(flagged(x)), 'warn') : '<button class="b-ghost" type="button" data-find-flag="' + x.i + '" aria-expanded="' + (FIND.flagOpen === x.i) + '">Wrong data?</button>') +
-            findAddBtn(x) + '</span>') + '</div>' +
-        (FIND.flagOpen === x.i ? '<div class="reasons t-flag" role="group" aria-label="What is wrong">' + FLAG_WHY.map((f) => '<button class="chip" type="button" data-find-flagwhy="' + x.i + '|' + f[0] + '">' + esc(f[1]) + '</button>').join('') + '</div>' : '');
-      return '<div class="b-slot">' + draftCard(x, i, { crit: FIND.crit }, true, { kind: kind, key: 'g', foot: foot }) + '</div>';
-    };
-    const list = tab === 'pool' ? pool : web;
-    /* Select many, act once (M7): one press adds them all, one Undo. The bar
-       sits under the cuts and stays at the top while you pick down the cards
-       (7 Dec: pinned to the bottom it floated over the middle of the cards). */
-    const bar = batchBar('find', q ? '<button class="s-insight-lnk primary" type="button" data-find-sel="' + q.id + '">Add ' + n + ' to ' + esc(q.title) + '</button>'
-      : '<span class="b-menu-wrap"><button class="s-insight-lnk primary b-menu-open" type="button" data-pickopen="faSel" aria-haspopup="menu">Add ' + n + ' to a requisition' + svg('down', 14) + '</button>' +
-        '<div class="b-menu" id="faSel" role="menu" hidden>' + open.map((r) => '<button class="b-menu-item" type="button" role="menuitem" data-find-sel="' + r.id + '"><span class="b-menu-name">' + esc(r.title) + '</span><span class="tel-menu-cc">' + esc(accOf(r).name) + '</span></button>').join('') + '</div></span>');
-    return '<section class="t-found-cards" aria-label="What I found">' +
-      '<div class="b-cuts b-cuts-row" role="group" aria-label="Where they were found">' + [['pool', 'In your pool', pool.length], ['web', 'On public pages', web.length]].map((t) =>
-        '<button class="filter-chip' + (t[0] === tab ? ' active' : '') + '" type="button" aria-pressed="' + (t[0] === tab) + '" data-find-tab="' + t[0] + '">' + t[1] + '<span class="b-cut-n">' + t[2] + '</span></button>').join('') + '</div>' + bar +
-      (tab === 'web' && web.length ? '<p class="b-vfoot t-found-note">Prospects: they haven’t applied or agreed to anything, so they aren’t candidates until they reply.</p>' : '') +
-      (list.length ? '<div class="b-grid">' + list.map(card).join('') + '</div>'
-        : '<p class="s-none">' + (tab === 'pool' ? 'Nobody in your pool meets any of these. Look on public pages, or ask AiMY with fewer needs.' : 'Nobody on public pages meets any of these. Ask AiMY with fewer needs.') + '</p>') +
-      (tab === 'pool' && FIND.more ? '<p class="b-vfoot t-find-out">The strongest ' + FIND_SHOW + ' of the ' + (FIND_SHOW + FIND.more) + ' in your pool who meet some of it, strongest first.</p>' : '') +
-      (out[tab] ? '<p class="b-vfoot t-find-out">' + plural(out[tab], 'other') + (tab === 'pool' ? ' in your pool' : ' on public pages') + ' met none of these, so they are left out.</p>' : '') +
-      '<div class="t-found-foot"><span class="b-vfoot">' + svg('mail', 12) + ' First contact by email with a privacy notice' +
+    /* Met, and what their profile is silent on, said apart (unknown is not a no). */
+    const req = (k) => !FIND.need || FIND.need[k] !== false;
+    const known = (x) => { const rk = x.ev.map((e, k) => k).filter(req), pk = x.ev.map((e, k) => k).filter((k) => !req(k));
+      const m = rk.filter((k) => x.ev[k] === 'm').length, u = x.ev.filter((e) => e === 'n').length;
+      return m + ' of ' + rk.length + (pk.length ? ' required' : '') + ' met' + (pk.length ? ', ' + pk.filter((k) => x.ev[k] === 'm').length + ' of ' + pk.length + ' preferred' : '') + (u ? ', ' + u + ' not known yet' : ''); };
+    const why = (x) => '<div class="reasons" style="grid-column:2 / -1;margin-top:0">' + FIND.crit.map((m, k) => rcChip(EVW[x.ev[k]] + ' · ' + m + (req(k) ? '' : ' (preferred)'), x.ev[k] === 'm' ? 'ok' : x.ev[k] === 'p' ? 'warn' : 'dash')).join('') + '</div>';
+    const row = (x, k, body, right) => '<div class="person"' + (k ? '' : ' style="border-top:0"') + '>' + body + '<div class="row" style="gap:8px">' + right +
+      rcBtn(FIND.why[x.i] ? 'Hide why' : 'Why', 'data-find-why="' + x.i + '" aria-expanded="' + !!FIND.why[x.i] + '"', 'quiet') +
+      (FIND.done[x.i] ? '' : selBox('find', x.i, x.name)) + '</div>' + (FIND.why[x.i] ? why(x) : '') + '</div>';
+    const add = (x) => FIND.done[x.i] ? '<span class="sub">Added to ' + esc(FIND.done[x.i]) + '</span>' : findAddBtn(x);
+    const rows = tab === 'pool'
+      ? pool.map((x, k) => row(x, k, '<div class="av" aria-hidden="true">' + esc(initials(x.name)) + '</div><div><h4>' + esc(x.name) + '</h4>' +
+          /* Who they are first, then how they fit, then last time (7 Dec: every
+             row read "Bilingual Support Agent, rejected", the same for all). */
+          '<div class="sub t-find-who">' + esc([x.at, plural(x.years, 'year'), x.place].filter(Boolean).join(' · ')) + '</div>' +
+          '<div class="sub">' + esc(known(x)) + '</div>' +
+          '<div class="sub">Before: ' + esc(x.before || x.was) + (x.last ? ', ' + esc(x.last) : '') + '</div></div>',
+          (/^Withdrew/.test(x.consent) ? rcChip('Ask first', 'warn') : rcChip('Warm', 'ok')).replace(/^<span/, '<span title="' + esc(x.consent) + '"') + add(x))).join('') +
+        (web.length ? '<div class="divider">Web prospects · not candidates until they reply</div>' +
+          '<div class="person"><div class="av g" aria-hidden="true">' + svg('globe', 15) + '</div><div><h4>' + plural(web.length, 'public profile') + '</h4><div class="sub">Source shown on each · minimal data kept · nobody contacted</div></div>' +
+            '<div class="row" style="gap:8px">' + rcChip('Prospect', 'dash') + rcBtn('See them', 'data-find-tab="web"', 'small') + '</div></div>' : '')
+      : web.map((x, k) => row(x, k, '<div class="av g" aria-hidden="true">' + svg('globe', 15) + '</div><div><h4>' + esc(x.name) + '</h4><div class="sub">' + esc(x.at) + ' · ' + esc(known(x)) + ' · ' + esc(x.page) + ', ' + esc(x.link.indexOf('/') > 0 ? x.link : x.link.split(', ').pop()) +
+          ', read ' + esc(sayWhen(x.seen)) + (x.emailFrom ? ' · work email from ' + esc(x.emailFrom) : '') + '</div></div>',
+          (x.flag ? rcChip('Reported: ' + lower(FLAG_WHY.filter((f) => f[0] === x.flag)[0][1]), 'warn') : rcChip('Prospect', 'dash')) +
+          (x.flag ? '' : rcBtn('Wrong data?', 'data-find-flag="' + x.i + '" aria-expanded="' + (FIND.flagOpen === x.i) + '"', 'quiet')) + add(x)) +
+        (FIND.flagOpen === x.i ? '<div class="reasons t-flag" role="group" aria-label="What is wrong">' + FLAG_WHY.map((f) => '<button class="chip" type="button" data-find-flagwhy="' + x.i + '|' + f[0] + '">' + esc(f[1]) + '</button>').join('') + '</div>' : '')).join('');
+    return '<section class="rc s-block-wide" aria-label="What I found">' +
+      '<div class="search">' + svg('find', 16) + '<span>' + esc(asked) + '</span>' + (q ? '<span style="margin-left:auto" class="chip acc">' + svg('doc', 12) + ' from ' + esc(q.title) + '</span>' : '') + '</div>' +
+      '<div class="tabs" role="tablist">' + [['pool', 'In your pool', pool.length], ['web', 'Web prospects', web.length]].map((t) =>
+        (t[0] === tab ? '<button class="on" type="button" role="tab" aria-selected="true"' : '<button type="button" role="tab" aria-selected="false"') + ' data-find-tab="' + t[0] + '">' + t[1] + '<b>' + t[2] + '</b></button>').join('') + '</div>' +
+      /* Select many, act once (M7): one press adds them all, one Undo. Under
+         the tabs, it stays at the top while you pick down the list (7 Dec:
+         pinned to the bottom it floated over the middle of the list). */
+      batchBar('find', q ? '<button class="s-insight-lnk primary" type="button" data-find-sel="' + q.id + '">Add ' + n + ' to ' + esc(q.title) + '</button>'
+        : '<span class="b-menu-wrap"><button class="s-insight-lnk primary b-menu-open" type="button" data-pickopen="faSel" aria-haspopup="menu">Add ' + n + ' to a requisition' + svg('down', 14) + '</button>' +
+          '<div class="b-menu" id="faSel" role="menu" hidden>' + open.map((r) => '<button class="b-menu-item" type="button" role="menuitem" data-find-sel="' + r.id + '"><span class="b-menu-name">' + esc(r.title) + '</span><span class="tel-menu-cc">' + esc(accOf(r).name) + '</span></button>').join('') + '</div></span>') +
+      '<div class="card" style="padding:4px 16px 12px">' + (rows || '<div class="person" style="border-top:0"><div class="av g" aria-hidden="true">' + svg('find', 15) + '</div><div><h4>' + (tab === 'pool' ? 'Nobody in your pool meets any of these' : 'Nobody on public pages meets any of these') + '</h4><div class="sub">Loosen a criterion above, or look in the other source</div></div><span></span></div>') +
+        (tab === 'pool' && FIND.more ? '<p class="sub t-find-out">The strongest ' + FIND_SHOW + ' of the ' + (FIND_SHOW + FIND.more) + ' in your pool who meet some of it, strongest first.</p>' : '') +
+        (out[tab] ? '<p class="sub t-find-out">' + plural(out[tab], 'other') + (tab === 'pool' ? ' in your pool' : ' on public pages') + ' met none of these, so they are left out.</p>' : '') +
+        '<div class="row between" style="margin-top:10px;flex-wrap:wrap"><span class="sub">' + svg('mail', 12) + ' First contact by email with a privacy notice' +
           (tab === 'web' ? ', once you approve it' + (mails ? ' · ' + mails + ' with a work email from Apollo' : '') : '') + '</span>' +
-        '<span class="t-acts">' + (left ? rcBtn('Select all ' + left, 'data-sel-all="find"', 'small') : '') +
+          '<span class="row" style="gap:8px;flex-wrap:wrap">' + (left ? rcBtn('Select all ' + left, 'data-sel-all="find"', 'small') : '') +
           (q && FIND.res.some((x) => !FIND.done[x.i]) ? rcBtn('Add the 5 strongest to ' + q.title, 'data-find-top', 'primary') : '') + '</span></div>' +
-      (D.gone.length ? rcNote('ban', plural(D.gone.length, 'person', 'people') + ' asked to be deleted. They stay out of every search.') : '') +
+        (D.gone.length ? rcNote('ban', plural(D.gone.length, 'person', 'people') + ' asked to be deleted. They stay out of every search.') : '') +
+      '</div>' +
     '</section>';
   }
   function findAddBtn(x) {
@@ -11766,6 +11777,7 @@
     if ((el = at('[data-search-run]'))) { runSearch(val('data-search-run')); return; }
     if ((el = at('[data-search-del]'))) { delSearch(val('data-search-del')); return; }
     if ((el = at('[data-find-tab]'))) { FIND.tab = val('data-find-tab'); paint(); return; }
+    if ((el = at('[data-find-why]'))) { const i = val('data-find-why'); FIND.why[i] = !FIND.why[i]; paint(); return; }
     if ((el = at('[data-find-add]'))) { const p = two('data-find-add'); findAdd(Number(p[0]), p[1]); return; }
     if ((el = at('[data-find-top]'))) {
       const made = FIND.res.filter((x) => !FIND.done[x.i]).slice(0, 5).map((x) => ({ i: x.i, c: findAdd(x.i, FIND.req, true) })).filter((x) => x.c);
