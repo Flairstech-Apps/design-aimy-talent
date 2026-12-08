@@ -9974,9 +9974,21 @@
      last moved anything. A stage count opens its people here, in place. The
      team's own line leads. Thresholds are the HR Manager's, in the sentence
      at the top, as Reports does it. Rule-based; nothing predictive. */
-  const TP_COLS = ['applied', 'assess', 'phone', 'hr', 'tech', 'mgr', 'sent', 'client', 'ctech', 'offer'];
-  const TP_SHORT = { applied: 'Applied', assess: 'Assessment', phone: 'Screening', hr: 'HR', tech: 'Technical', mgr: 'Managerial', sent: 'Profile sent', client: 'Client', ctech: 'Client tech', offer: 'Offer' };
+  /* Every stage someone can be in progress at, so a row adds up to its total:
+     the strip left out Sourced and Accepted, and the counts did not add up. */
+  const TP_COLS = ['sourced', 'applied', 'assess', 'phone', 'hr', 'tech', 'mgr', 'sent', 'client', 'ctech', 'offer', 'accepted'];
+  /* Where a long stage name may break in the table's narrow head: a soft hyphen, never mid-word. */
+  const TP_HY = { assess: 'Assess&shy;ment', tech: 'Tech&shy;nical', mgr: 'Mana&shy;gerial', ctech: 'Client tech', accepted: 'Accep&shy;ted', sourced: 'Sour&shy;ced' };
+  const TP_PHASES = [{ n: 'Finding', ks: ['sourced', 'applied'] }, { n: 'Screening', ks: ['assess', 'phone'] }, { n: 'Interviews', ks: ['hr', 'tech', 'mgr'] },
+    { n: 'With the client', ks: ['sent', 'client', 'ctech'] }, { n: 'Offer', ks: ['offer', 'accepted'] }];
+  const TP_SHORT = { sourced: 'Sourced', accepted: 'Accepted', applied: 'Applied', assess: 'Assessment', phone: 'Screening', hr: 'HR', tech: 'Technical', mgr: 'Managerial', sent: 'Profile sent', client: 'Client', ctech: 'Client tech', offer: 'Offer' };
   let TP = { open: {}, drill: null, range: 'all' };
+  /* The column you point at lights down the whole table, so one stage reads across the team. */
+  document.addEventListener('mouseover', (e) => {
+    const t = e.target.closest && e.target.closest('.t-tpt'), c = t && e.target.closest('[data-tp-col]'), k = c ? c.getAttribute('data-tp-col') : '';
+    document.querySelectorAll('.t-tpt .is-col').forEach((x) => { if (x.getAttribute('data-tp-col') !== k) x.classList.remove('is-col'); });
+    if (t && k) t.querySelectorAll('[data-tp-col="' + k + '"]').forEach((x) => x.classList.add('is-col'));
+  });
   /* Business days, near enough for a flag: weekends out of every seven. */
   const bdays = (n) => n - 2 * Math.floor(n / 7) - (n % 7 === 6 ? 1 : 0);
   function recLast(rid) {
@@ -9989,9 +10001,9 @@
     return d;
   }
   function teamPage() {
-    const head = '<section class="s-block s-block-wide"><div class="s-camp-list-head">' + switcher('team') +
+    const head0 = '<section class="s-block s-block-wide"><div class="s-camp-list-head">' + switcher('team') +
       '<span class="s-block-say">alphabetical · counts of work, not scores of people</span></div>';
-    if (!isHR()) return '<div class="s-home">' + head + '<p class="s-none">The team pipeline is the HR Manager’s view. You see your own positions on Requisitions.</p></section></div>';
+    if (!isHR()) return '<div class="s-home">' + head0 + '<p class="s-none">The team pipeline is the HR Manager’s view. You see your own positions on Requisitions.</p></section></div>';
     const BN = UI.tpBn || 5, QUIET = UI.tpQuiet || 3, STILL = UI.tpStill || 10;
     const inRange = (c) => TP.range === 'week' ? c.since <= 7 : TP.range === 'month' ? c.since <= 30 : true;
     const open = DB.reqs.filter(isOpen);
@@ -10013,66 +10025,94 @@
       blank('tpRange', RANGE[TP.range], 'Counting', Object.keys(RANGE).map((k) => item('data-tp-set="range|' + k + '"', TP.range === k, capFirst(RANGE[k]))).join('')) +
       ', flagging a stage after ' + blank('tpBn', plural(BN, 'business day'), 'Flag a stage after', [3, 5, 7, 10].map((n) => item('data-tp-set="bn|' + n + '"', BN === n, plural(n, 'business day'))).join('')) +
       ' and a quiet recruiter after ' + blank('tpQuiet', plural(QUIET, 'business day'), 'Quiet after', [1, 2, 3, 5].map((n) => item('data-tp-set="quiet|' + n + '"', QUIET === n, plural(n, 'business day'))).join('')) + '.</p>';
-    if (!recs.length) return '<div class="s-home">' + head + scope + '<p class="s-none">No open positions on the team right now. When a requisition opens, its recruiter appears here.</p></section></div>';
-    /* One stage strip for the team and for each recruiter: the count, a
-       button to the people, and the held ones flagged in words. */
-    const strip = (rid, at, held, small) => '<div class="t-tp-strip' + (small ? ' is-small' : '') + '" role="list">' + cols.map((k) => {
-      const n = at[k].length, h = held[k].length, on = TP.drill && TP.drill.rec === rid && TP.drill.k === k;
-      const lab = TP_SHORT[k] + ': ' + plural(n, 'person', 'people') + (h ? ', ' + h + ' held past ' + plural(BN, 'business day') : '');
-      return '<span role="listitem" class="t-tp-li">' + (n ? '<button class="t-tp-cell' + (h ? ' is-held' : '') + (on ? ' is-on' : '') + '" type="button" data-tp-drill="' + rid + '|' + k + '" aria-pressed="' + on + '" aria-label="' + esc(lab + '. Show them') + '" title="' + esc(lab) + '">'
-          : '<span class="t-tp-cell is-zero" title="' + esc(lab) + '">') +
-        '<b>' + n + '</b><span class="t-tp-k">' + esc(TP_SHORT[k]) + '</span>' + (h ? '<span class="t-tp-flag">' + svg('clock', 12) + h + ' held</span>' : '') + (n ? '</button>' : '</span>') + '</span>';
-    }).join('') + '</div>';
+    if (!recs.length) return '<div class="s-home">' + head0 + scope + '<p class="s-none">No open positions on the team right now. When a requisition opens, its recruiter appears here.</p></section></div>';
+    /* The table (8 Dec): a row per recruiter, a column per stage under its
+       phase, the team as the total row. A count opens the people behind it in
+       place, under its row; held counts say so in words on a warm ground.
+       Narrow, it becomes a card per recruiter (DataTable's rows form). */
+    const cnt = (list) => { const at = {}, held = {}; cols.forEach((k) => { at[k] = list.filter((c) => c.stage === k); held[k] = at[k].filter((c) => bdays(c.since) > BN); }); return { at: at, held: held }; };
+    const phases = TP_PHASES.map((p) => ({ n: p.n, ks: p.ks.filter((k) => cols.indexOf(k) >= 0) })).filter((p) => p.ks.length);
+    const lead = {}; phases.forEach((p) => { lead[p.ks[0]] = true; });
     const teamAt = {}, teamHeld = {};
     cols.forEach((k) => { teamAt[k] = [].concat(...recs.map((x) => x.at[k])); teamHeld[k] = [].concat(...recs.map((x) => x.held[k])); });
     const people = recs.reduce((t, x) => t + x.act.length, 0), heldN = recs.reduce((t, x) => t + x.nHeld, 0);
     const worst = cols.slice().sort((a, b) => teamHeld[b].length - teamHeld[a].length)[0];
     const quiet = recs.filter((x) => x.quiet);
     const still = open.filter((q) => { const a = activeOf(q); return !a.length ? -q.opened >= STILL : a.every((c) => c.since >= STILL); });
+    const nOpen = open.filter((q) => recs.some((x) => x.r.id === q.rec)).length;
+    const recName = (c) => (RECRUITERS.filter((r) => r.id === reqOf(c).rec)[0] || {}).name || '';
     const fig = (k, v, say, tone) => '<li class="t-fig"><span class="t-fig-head"><span class="t-fig-k">' + esc(k) + '</span><b class="t-fig-v">' + v + '</b>' + (tone ? '<span class="t-fig-tgt is-warn">' + esc(tone) + '</span>' : '') + '</span><span class="t-fig-say">' + say + '</span></li>';
     const team = '<section class="s-block s-block-wide" aria-label="The team"><div class="s-camp-list-head"><h2 class="s-block-h">The team</h2><span class="s-block-say">' + plural(recs.length, 'recruiter') + ' with open positions</span></div>' +
       '<ul class="t-figs">' +
-        fig('Open positions', open.filter((q) => recs.some((x) => x.r.id === q.rec)).length, 'across ' + plural(recs.length, 'recruiter')) +
-        fig('People in progress', people, TP.range === 'all' ? 'at every stage from applied to offer' : RANGE[TP.range]) +
+        fig('Open positions', nOpen, 'across ' + plural(recs.length, 'recruiter')) +
+        fig('People in progress', people, TP.range === 'all' ? 'at every stage, sourced to accepted' : RANGE[TP.range]) +
         fig('Held past ' + plural(BN, 'business day'), heldN, heldN ? 'most at ' + esc(lower(STAGE[worst].label)) + ' (' + teamHeld[worst].length + ')' : 'nobody is held that long', heldN ? 'Look at these' : '') +
         fig('No recent activity', quiet.length, quiet.length ? esc(quiet.map((x) => x.r.name + ', last ' + (x.last == null ? 'never' : sayWhen(x.last))).join('; ')) : 'everyone moved something in the last ' + plural(QUIET, 'business day'), quiet.length ? 'Check in' : '') +
         fig('No movement in ' + STILL + ' days', still.length, still.length ? esc(still.slice(0, 3).map((q) => q.title + ' (' + (RECRUITERS.filter((r) => r.id === q.rec)[0] || {}).name + ')').join('; ')) + (still.length > 3 ? ', and ' + (still.length - 3) + ' more' : '') : 'every open position moved someone', still.length ? 'Ask why' : '') +
       '</ul>' +
-      '<p class="t-tp-cap">The team, stage by stage</p>' + strip('*', teamAt, teamHeld) +
       aimyBlock({ text: (heldN ? 'The team holds <b>' + plural(heldN, 'person', 'people') + '</b> past ' + plural(BN, 'business day') + ', most at ' + esc(lower(STAGE[worst].label)) + '.' : 'Nobody is held past ' + plural(BN, 'business day') + '.') +
         (quiet.length ? ' ' + esc(quiet.map((x) => first(x.r.name)).join(' and ')) + (quiet.length === 1 ? ' has' : ' have') + ' not moved anything for a while; ask how they are before you reassign, as leave and a heavy load look the same here.' : ''),
         from: 'every open requisition, by its recruiter · rule-based, nothing predictive' }) +
     '</section>';
-    /* The people behind a count, in place: who, for what, how long. */
-    let drill = '';
-    if (TP.drill) {
-      /* A count is the team's ('*'), a recruiter's, or one position's ('rec:req'). */
+    /* The people behind a count: the team's ('*'), a recruiter's, or one position's ('rec:req'). */
+    const drillHtml = () => {
       const d = TP.drill, ids = d.rec.split(':'), x = ids[0] === '*' ? null : recs.filter((y) => y.r.id === ids[0])[0], rq = ids[1] ? DB.reqById[ids[1]] : null;
       const list = (rq ? activeOf(rq).filter(inRange).filter((c) => c.stage === d.k) : x ? x.at[d.k] : teamAt[d.k] || []).slice().sort((a, b) => b.since - a.since);
-      drill = '<section class="s-block s-block-wide t-tp-drill" id="tpDrill" aria-label="People at this stage"><div class="s-camp-list-head"><h2 class="s-block-h">' + esc((x ? x.r.name : 'The team') + (rq ? ' · ' + rq.title : '') + ' · ' + STAGE[d.k].label) + '</h2>' +
-          '<span class="s-block-say">' + plural(list.length, 'person', 'people') + ', longest first</span><button class="s-inline-btn" type="button" data-tp-drill="close">Close</button></div>' +
-        '<div class="b-owed">' + list.map((c, i) => { const h = bdays(c.since) > BN;
-          return '<button class="b-owed-row" type="button" data-cand="' + c.id + '" style="--i:' + Math.min(i, 8) + '"><span class="b-owed-sev' + (h ? ' is-warn' : '') + '" aria-hidden="true"></span><span class="b-owed-main"><span class="b-owed-head"><span class="b-owed-type">' + esc(c.name) + '</span>' +
-            '<span class="b-owed-by">' + esc(reqOf(c).title) + (x ? '' : ' · ' + esc((RECRUITERS.filter((r) => r.id === reqOf(c).rec)[0] || {}).name || '')) + '</span>' + (h ? tag('Held ' + plural(bdays(c.since), 'business day'), 'warn') : '') + '</span>' +
-            '<span class="b-owed-body">' + esc(days(c.since)) + ' at ' + esc(lower(STAGE[c.stage].label)) + '; it usually takes ' + esc(days(STAGE[c.stage].exp)) + '.</span></span></button>'; }).join('') + '</div></section>';
-    }
-    const cards = recs.map((x, i) => {
-      const exp = !!TP.open[x.r.id];
-      return '<div class="b-slot"><article class="type-card s-card b-qcard" style="--i:' + Math.min(i, 8) + '">' +
-        '<div class="tc-head">' + (x.quiet ? tag('No recent activity', 'warn') : tag('Active', 'ok')) + '<span class="b-kind">Last moved something ' + esc(x.last == null ? 'never' : sayWhen(x.last)) + '</span></div>' +
-        '<div class="b-qcard-top"><span class="tc-title s-card-title">' + esc(x.r.name) + '</span></div>' +
-        '<p class="tc-summary">' + plural(x.rq.length, 'open position') + ' · ' + plural(x.act.length, 'person', 'people') + ' in progress' +
-          (x.nHeld ? ' · <b class="t-tp-heldsay">' + x.nHeld + ' held past ' + plural(BN, 'business day') + '</b>' : '') + '</p>' +
-        strip(x.r.id, x.at, x.held) +
-        (exp ? '<div class="t-tp-pos">' + x.rq.map((q) => { const a = activeOf(q).filter(inRange), at = {}, held = {};
-            cols.forEach((k) => { at[k] = a.filter((c) => c.stage === k); held[k] = at[k].filter((c) => bdays(c.since) > BN); });
-            return '<div><button class="t-tp-posname" type="button" data-req="' + q.id + '">' + esc(q.title) + '<span>' + esc(accOf(q).name) + ' · ' + plural(a.length, 'person', 'people') + '</span></button>' + strip(x.r.id + ':' + q.id, at, held, true) + '</div>'; }).join('') + '</div>' : '') +
-        '<div class="tc-gov b-qcard-foot"><span></span><button class="b-ghost" type="button" data-tp-open="' + x.r.id + '" aria-expanded="' + exp + '">' + (exp ? 'Hide their positions' : 'Their positions') + svg(exp ? 'up' : 'down', 14) + '</button></div>' +
-      '</article></div>';
+      const title = (x ? x.r.name : 'The team') + (rq ? ' · ' + rq.title : '') + ' · ' + STAGE[d.k].label;
+      return '<section class="t-tpt-drill" aria-label="' + esc(title) + '"><div class="t-tpt-dh"><h3 class="t-tpt-dt">' + esc(title) + '</h3><span class="t-tpt-ds">' + plural(list.length, 'person', 'people') + ', longest first</span>' +
+        '<button class="t-tpt-close" type="button" data-tp-drill="close">' + svg('x', 13) + 'Close</button></div><ul class="t-tpt-dl">' + list.map((c) => {
+          const h = bdays(c.since) > BN, at = lower(STAGE[c.stage].label);
+          return '<li><button class="t-tpt-dr" type="button" data-cand="' + c.id + '"><span class="t-tpt-drh"><span class="t-tpt-dn">' + esc(c.name) + '</span>' + (h ? tag('Held ' + plural(bdays(c.since), 'business day'), 'warn') : '') + '</span>' +
+            '<span class="t-tpt-db">' + esc(reqOf(c).title) + (x ? '' : ' · ' + esc(recName(c))) + '</span>' +
+            '<span class="t-tpt-dw">' + (c.since ? esc(days(c.since)) + ' at ' + esc(at) : 'Moved to ' + esc(at) + ' today') + '; it usually takes ' + esc(days(STAGE[c.stage].exp)) + '.</span></button></li>';
+        }).join('') + '</ul></section>';
+    };
+    const SPAN = cols.length + 2;
+    const drillRow = (sc) => TP.drill && TP.drill.rec === sc ? '<tr class="t-tpt-drow"><td colspan="' + SPAN + '">' + drillHtml() + '</td></tr>' : '';
+    const cell = (sc, who, k, at, held) => {
+      const n = at[k].length, h = held[k].length, on = !!(TP.drill && TP.drill.rec === sc && TP.drill.k === k), lc = lead[k] ? ' is-lead' : '';
+      if (!n) return '<td class="t-tpt-c' + lc + '" data-tp-col="' + k + '"><span class="t-tpt-zero" aria-label="' + esc(STAGE[k].label) + ': nobody">0</span></td>';
+      const lab = who + ', ' + STAGE[k].label + ': ' + plural(n, 'person', 'people') + (h ? ', ' + h + ' held past ' + plural(BN, 'business day') : '') + '. Show them';
+      return '<td class="t-tpt-c' + lc + '" data-tp-col="' + k + '"><button class="t-tpt-n' + (h ? ' is-held' : '') + '" type="button" data-tp-drill="' + sc + '|' + k + '" aria-expanded="' + on + '" aria-label="' + esc(lab) + '">' + n +
+        (h ? '<span class="t-tpt-held">' + svg('clock', 11) + h + ' held</span>' : '') + '</button></td>';
+    };
+    const state = (x) => '<span class="t-tpt-meta">' + (x.quiet ? tag('No recent activity', 'warn') : tag('Active', 'ok')) + 'Last moved ' + esc(x.last == null ? 'never' : sayWhen(x.last)) + '</span>';
+    const opener = (x) => { const exp = !!TP.open[x.r.id];
+      return '<button class="t-tpt-open" type="button" data-tp-open="' + x.r.id + '" aria-expanded="' + exp + '" aria-label="' + (exp ? 'Hide ' : 'Show ') + esc(x.r.name) + '’s ' + plural(x.rq.length, 'open position') + '">' + plural(x.rq.length, 'open position') + svg(exp ? 'up' : 'down', 13) + '</button>'; };
+    const head = '<colgroup><col class="t-tpt-cw">' + cols.map(() => '<col>').join('') + '<col class="t-tpt-ct"></colgroup><thead><tr><th scope="col" rowspan="2" class="t-tpt-hw">Recruiter</th>' +
+      phases.map((p) => '<th scope="colgroup" colspan="' + p.ks.length + '" class="t-tpt-ph">' + p.n + '<span class="t-tpt-pl" aria-hidden="true"></span></th>').join('') +
+      '<th scope="col" rowspan="2" class="t-tpt-ht">In progress</th></tr><tr>' +
+      cols.map((k) => '<th scope="col" class="t-tpt-sh' + (lead[k] ? ' is-lead' : '') + '" data-tp-col="' + k + '" title="' + esc(STAGE[k].label) + '">' + (TP_HY[k] || esc(TP_SHORT[k])) + '</th>').join('') + '</tr></thead>';
+    const body = recs.map((x) => {
+      let h = '<tr class="t-tpt-rec"><th scope="row" class="t-tpt-who"><span class="t-tpt-name">' + esc(x.r.name) + '</span>' + state(x) +
+        '<span class="t-tpt-meta">' + opener(x) + (x.nHeld ? '<b class="t-tp-heldsay">' + x.nHeld + ' held</b>' : '') + '</span></th>' +
+        cols.map((k) => cell(x.r.id, x.r.name, k, x.at, x.held)).join('') + '<td class="t-tpt-tot">' + x.act.length + '</td></tr>' + drillRow(x.r.id);
+      if (TP.open[x.r.id]) x.rq.forEach((q) => { const a = activeOf(q).filter(inRange), c2 = cnt(a), ps = x.r.id + ':' + q.id;
+        h += '<tr class="t-tpt-pos"><th scope="row" class="t-tpt-who"><button class="t-tpt-posname" type="button" data-req="' + q.id + '">' + esc(q.title) + '<span>' + esc(accOf(q).name) + '</span></button></th>' +
+          cols.map((k) => cell(ps, q.title, k, c2.at, c2.held)).join('') + '<td class="t-tpt-tot">' + a.length + '</td></tr>' + drillRow(ps); });
+      return h;
     }).join('');
-    return '<div class="s-home">' + head + scope + '</section>' + team + drill +
-      '<section class="s-block s-block-wide" aria-label="By recruiter"><div class="s-camp-list-head"><h2 class="s-block-h">By recruiter</h2><span class="s-block-say">alphabetical · press a count to see who it is</span></div>' +
-        '<div class="b-grid t-tp-grid">' + cards + '</div>' +
+    const foot = '<tfoot><tr><th scope="row" class="t-tpt-who"><span class="t-tpt-name">The team</span><span class="t-tpt-meta">' + plural(recs.length, 'recruiter') + ' · ' + plural(nOpen, 'open position') +
+      (heldN ? ' · <b class="t-tp-heldsay">' + heldN + ' held</b>' : '') + '</span></th>' + cols.map((k) => cell('*', 'The team', k, teamAt, teamHeld)).join('') + '<td class="t-tpt-tot">' + people + '</td></tr>' + drillRow('*') + '</tfoot>';
+    /* Narrow: a card per recruiter, the stages with people by phase in full words, the empty ones in one line. */
+    const card = (who, sc, at, held, top, extra) => { const none = [];
+      const rows = phases.map((p) => { const ks = p.ks.filter((k) => { if (!at[k].length) { none.push(STAGE[k].label); return false; } return true; });
+        return ks.length ? '<div class="t-tpm-ph"><p class="t-tpm-pn">' + p.n + '</p><ul class="t-tpm-list">' + ks.map((k) => {
+          const n = at[k].length, h = held[k].length, on = !!(TP.drill && TP.drill.rec === sc && TP.drill.k === k);
+          return '<li><button class="t-tpm-row' + (h ? ' is-held' : '') + '" type="button" data-tp-drill="' + sc + '|' + k + '" aria-expanded="' + on + '" aria-label="' + esc(who + ', ' + STAGE[k].label + ': ' + plural(n, 'person', 'people') + (h ? ', ' + h + ' held past ' + plural(BN, 'business day') : '') + '. Show them') + '">' +
+            '<span class="t-tpm-k">' + esc(STAGE[k].label) + '</span>' + (h ? '<span class="t-tpt-held">' + svg('clock', 11) + h + ' held</span>' : '') + '<b class="t-tpm-n">' + n + '</b></button></li>'; }).join('') + '</ul></div>' : ''; }).join('');
+      return '<article class="t-tpm-card' + (sc === '*' ? ' is-team' : '') + '">' + top + rows + (none.length ? '<p class="t-tpm-none">Nobody at ' + esc(none.join(', ')) + '.</p>' : '') +
+        (TP.drill && TP.drill.rec === sc ? drillHtml() : '') + (extra || '') + '</article>'; };
+    const cards = recs.map((x) => card(x.r.name, x.r.id, x.at, x.held,
+      '<span class="t-tpt-name">' + esc(x.r.name) + '</span>' + state(x) + '<p class="t-tpm-tot"><b>' + plural(x.act.length, 'person', 'people') + '</b> in progress' + (x.nHeld ? ' · <b class="t-tp-heldsay">' + x.nHeld + ' held</b>' : '') + '</p>',
+      '<span class="t-tpt-meta t-tpm-acts">' + opener(x) + '</span>' + (TP.open[x.r.id] ? '<ul class="t-tpm-pos">' + x.rq.map((q) => { const a = activeOf(q).filter(inRange), c2 = cnt(a);
+        return '<li><button class="t-tpt-posname" type="button" data-req="' + q.id + '">' + esc(q.title) + '<span>' + esc(accOf(q).name) + ' · ' + plural(a.length, 'person', 'people') + '</span></button><p>' +
+          cols.filter((k) => c2.at[k].length).map((k) => esc(TP_SHORT[k]) + ' ' + c2.at[k].length).join(' · ') + '</p></li>'; }).join('') + '</ul>' : ''))).join('') +
+      card('The team', '*', teamAt, teamHeld, '<span class="t-tpt-name">The team</span><p class="t-tpm-tot"><b>' + plural(people, 'person', 'people') + '</b> in progress on ' + plural(nOpen, 'open position') + (heldN ? ' · <b class="t-tp-heldsay">' + heldN + ' held</b>' : '') + '</p>');
+    return '<div class="s-home">' + head0 + scope + '</section>' + team +
+      '<section class="s-block s-block-wide t-tpt-wrap" aria-labelledby="tpByRec"><div class="s-camp-list-head"><h2 class="s-block-h" id="tpByRec">By recruiter</h2><span class="s-block-say">alphabetical · press a count to see who it is</span></div>' +
+        '<div class="t-tpt-card"><table class="t-tpt" aria-labelledby="tpByRec">' + head + '<tbody>' + body + '</tbody>' + foot + '</table></div>' +
+        '<div class="t-tpm">' + cards + '</div>' +
         /* D5, decided 3 Dec: the team here, one person's coaching in AiMY QA. */
         '<p class="b-vfoot t-tp-d5">Talent shows the team’s work, never a ranking. Coaching one person happens one to one, in <a href="https://design-aimy-qa.aimy.flairstech.com/" target="_blank" rel="noopener">AiMY QA</a>.</p></section>' +
     '</div>';
@@ -12404,13 +12444,18 @@
        control inside it wins (Sales's rule). */
     /* The team pipeline (AIMY-2901). */
     if ((el = at('[data-tp-set]'))) { const p = el.getAttribute('data-tp-set').split('|'); if (p[0] === 'range') TP.range = p[1]; else { UI[p[0] === 'bn' ? 'tpBn' : 'tpQuiet'] = Number(p[1]); saveUI(); } paint(); return; }
-    if ((el = at('[data-tp-open]'))) { const id = el.getAttribute('data-tp-open'); TP.open[id] = !TP.open[id]; paint(); return; }
+    if ((el = at('[data-tp-open]'))) { const id = el.getAttribute('data-tp-open'); TP.open[id] = !TP.open[id]; paint(); const b = [...document.querySelectorAll('[data-tp-open="' + id + '"]')].filter((e) => e.offsetParent)[0]; if (b) b.focus({ preventScroll: true }); return; }
     if ((el = at('[data-tp-drill]'))) {
       const v = el.getAttribute('data-tp-drill'), i = v.lastIndexOf('|');
       const d = v === 'close' ? null : { rec: v.slice(0, i), k: v.slice(i + 1) };
+      const was = TP.drill;
       TP.drill = d && TP.drill && TP.drill.rec === d.rec && TP.drill.k === d.k ? null : d;
       paint();
-      const dr = byId('tpDrill'); if (dr) dr.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      /* Focus stays on the count that was pressed (or goes back to it on Close). */
+      const vis = (sel) => [...document.querySelectorAll(sel)].filter((e) => e.offsetParent)[0];
+      const key = TP.drill || was, back = key && vis('[data-tp-drill="' + key.rec + '|' + key.k + '"]');
+      if (back) back.focus({ preventScroll: true });
+      const dr = vis('.t-tpt-drill'); if (dr) dr.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
       return;
     }
     /* AiMY's people search on Candidates (AIMY-2926). */
