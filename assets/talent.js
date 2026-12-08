@@ -11445,7 +11445,7 @@
   let TIP = null;
   function ringBell(html) {
     const b = byId('ntfBell');
-    if (!b || !byId('ntfPanel').hidden) return;
+    if (!b || !b.offsetParent || !byId('ntfPanel').hidden) return;
     b.classList.remove('is-ringing'); void b.offsetWidth; b.classList.add('is-ringing');
     setTimeout(() => b.classList.remove('is-ringing'), 600);
     if (TIP) TIP.remove();
@@ -11453,11 +11453,18 @@
     const tip = document.createElement('div');
     tip.className = 'aimy-tip'; tip.setAttribute('aria-hidden', 'true');
     tip.innerHTML = mark(13) + '<span>' + html + '</span>';
+    /* The body carries zoom (--ui-scale): the bell's rect is in screen px, the
+       tip's width and left are in the zoomed px, so convert between them. */
+    const k = parseFloat(getComputedStyle(document.body).zoom) || 1;
+    tip.style.top = Math.round((r.bottom + 10) / k) + 'px'; tip.style.left = '0px';
     document.body.appendChild(tip); TIP = tip;
-    const w = tip.offsetWidth, left = Math.max(12, Math.min(innerWidth - w - 12, cx - w / 2));
-    tip.style.top = Math.round(r.bottom + 10) + 'px'; tip.style.left = Math.round(left) + 'px';
-    tip.style.setProperty('--tip-x', Math.round(cx - left) + 'px');
-    setTimeout(() => tip.classList.add('is-on'), 30);
+    /* Centred under the bell and kept inside the window. Measured again once
+       the fonts are in: Poppins is wider than the face it stands in for. */
+    const place = () => { const w = tip.offsetWidth * k, left = Math.max(12, Math.min(innerWidth - w - 12, cx - w / 2));
+      tip.style.left = Math.round(left / k) + 'px'; tip.style.setProperty('--tip-x', Math.round((cx - left) / k) + 'px'); };
+    place();
+    if (document.fonts && document.fonts.status !== 'loaded') document.fonts.ready.then(() => { if (tip.isConnected) place(); });
+    setTimeout(() => { place(); tip.classList.add('is-on'); }, 30);
     setTimeout(() => tip.classList.remove('is-on'), 1400);
     setTimeout(() => { tip.remove(); if (TIP === tip) TIP = null; }, 1700);
   }
@@ -12509,7 +12516,8 @@
   paint();
   /* A shared link to one chapter of the reports opens on it. */
   if (S.ch) { const k = S.ch; delete S.ch; history.replaceState(null, '', urlOf(S)); toChapter(k, true); }
-  watchSearches(); paintBell();
+  /* Only on a desk that searches: never on a page a candidate or client opens. */
+  if (!outside() && (isRec() || isHR())) { watchSearches(); paintBell(); }
   /* A shared saved search runs on arrival; an old Find link for a requisition asks AiMY. */
   (function () { const run = new URLSearchParams(location.search).get('run');
     if (run) { history.replaceState(null, '', urlOf(S)); runSearch(run); } else if (FIND_FOR && (isRec() || isHR())) findChat(FIND_FOR, ''); })();

@@ -2841,7 +2841,7 @@ button.t-tp-cell:focus-visible { outline: 2px solid var(--accent); outline-offse
 }
 .aimy-tip {
   position: fixed; z-index: 965; display: flex; align-items: center; gap: 8px;
-  max-width: min(20rem, calc(100vw - 2rem)); height: 34px; padding: 0 14px; border-radius: var(--r-pill);
+  max-width: min(28rem, calc(100vw - 2rem)); height: 34px; padding: 0 14px; border-radius: var(--r-pill);
   background: var(--card-bg); color: var(--ink-primary);
   box-shadow: var(--shadow-md), inset 0 0 0 1px var(--card-border-hover);
   font-size: var(--fs-xs); white-space: nowrap; pointer-events: none;
@@ -2854,7 +2854,7 @@ button.t-tp-cell:focus-visible { outline: 2px solid var(--accent); outline-offse
   width: 10px; height: 10px; background: var(--card-bg); transform: rotate(45deg);
   border-radius: 2px 0 0 0; box-shadow: -1px -1px 0 var(--card-border-hover);
 }
-.aimy-tip > span { overflow: hidden; text-overflow: ellipsis; }
+.aimy-tip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .aimy-tip b { font-weight: var(--fw-semibold); }
 .aimy-tip svg { flex: none; color: var(--accent); }
 /* The people rise in once, 40ms apart (the page's own reveal values). */
