@@ -1939,6 +1939,8 @@
   let TRAIL = null;
   /* `force` passes the unsaved-shortlist gate (the gate's own buttons). */
   function go(over, replace, force) {
+    /* A WhatsApp thread opens in AiMY's chat, over the page you are on (8 Dec). */
+    if (over && over.th && !over.lg && DB.byId[over.th]) { openWaChat(DB.byId[over.th]); return; }
     const next = Object.assign({}, over);
     if (!force && DRAFT && S.on === 'draft' && !S.list && next.on !== 'draft') {
       LEAVE = over; paint(); byId('pageScroll').scrollTop = 0; return;
@@ -1967,6 +1969,12 @@
     /* A link to one chapter of the reports lands on it, once; the filters
        after it do not carry it on. */
     if (S.ch) { const k = S.ch; delete S.ch; history.replaceState(null, '', urlOf(S)); toChapter(k, true); }
+  }
+  function waLink() {
+    if (!S.th) return;
+    const c = DB.byId[S.th];
+    delete S.th; history.replaceState(null, '', urlOf(S)); paint();
+    if (c && isRec()) openWaChat(c);
   }
   /* Which page this is, apart from its filters and tabs. */
   const pageKey = (s) => [s.on, s.req, s.cand, s.acc, s.asmt, s.as].join('|');
@@ -5590,10 +5598,9 @@
     delete D.waDone[id];
     rec.undone = true;
     save(); paint();
-    const box = edit && byId('waText');
-    if (box && rec.tpl) WA_TPL_ON = rec.tpl;
-    if (box) { box.value = said; box.focus(); box.setSelectionRange(said.length, said.length); }
-    toast(box ? 'I took it back and put it in the box' : 'I took it back', null, box ? 'Change anything, then press Send.' : 'The message is withdrawn and the thread is yours to answer.');
+    if (edit && rec.tpl) WA_TPL_ON = rec.tpl;
+    if (edit && c) waDraft(c, said);
+    toast(edit ? 'I took it back and wrote it below' : 'I took it back', null, edit ? 'Change anything, then press Send.' : 'The message is withdrawn and the thread is yours to answer.');
   }
   /* WHAT I DID FOR YOU (Engy, 10 Nov: "a smart indication for that"). The
      replies AiMY answered on its own leave the Inbox, so they are said where
@@ -5739,59 +5746,107 @@
       '<span class="t-acts"><button class="b-ghost" type="button" data-wa-undo="' + done.id + '">Undo</button></span></div></div>';
   }
 
-  /* ONE WHATSAPP THREAD (?on=calls&th=): their messages left, yours right,
-     by day; under it the reply, free text inside the 24 hours and a template
-     outside them. Somebody who never opted in gets no box at all. */
-  let WA_TPL_ON = null, WA_ADD = null;
-  function threadPage(c) {
-    const ms = msgsOf(c.id), hrs = c.wa ? waHrs(c) : 0, last = ms.filter((m) => !m.hold).pop();
+  /* ONE WHATSAPP THREAD, IN AiMY'S CHAT (Engy, 8 Dec: "all the WhatsApp
+     features ingested in AiMY chat ... rather than a whole separate page").
+     A thread is a conversation in the canvas, one per person: AiMY's message
+     holds the thread as a card (their messages left, yours right, by day),
+     then AiMY's read of their latest and the replies it wrote. The chat's own
+     box is the reply box: words for them go to them, anything else is asked
+     of AiMY. The card moves to the end of the chat whenever the thread
+     changes, so the latest is always where you are reading. Outside the 24
+     hours it opens with an approved template, picked on the card. Somebody
+     who never opted in is written to by email. */
+  let WA_TPL_ON = null, WA_ADD = null, WA_ALL = null;
+  const WA_SHOW = 8;
+  function waTurnHtml(t) {
+    const c = DB.byId[t.cand];
+    if (!c) return 'They are no longer on file.';
+    const ms = msgsOf(c.id), hrs = c.wa ? waHrs(c) : 0, last = ms.filter((m) => !m.hold).pop(), f = first(c.name);
     const owed = last && last.dir === 'in' && !last.done && !D.waDone[last.id];
     const lr = owed && D.waAi[last.id] && !D.waAi[last.id].undone ? D.waAi[last.id] : null;
     const held = !!lr && (lr.kind === 'hold' || lr.pend);
+    const from = WA_ALL === c.id ? 0 : Math.max(0, ms.length - WA_SHOW);
     let day = null;
-    const list = ms.map((m) => {
-      const h = m.day !== day ? '<p class="t-wa-day">' + esc(dayLabel(m.day)) + '</p>' : '';
-      day = m.day;
-      return h + '<div class="t-wa-m ' + (m.dir === 'out' ? 'is-out' : 'is-in') + (m.ai ? ' is-ai' : '') + '"><p class="t-wa-text" dir="auto">' + esc(m.text) + '</p>' +
-        '<span class="t-wa-t">' + (m.ai ? mark(10) + ' ' : '') + esc(m.dir === 'out' ? (m.ai ? 'AiMY, for you' : 'You' + (m.tpl ? ', template' : '') + (m.own ? ', from your WhatsApp' : '')) : first(c.name) + (m.added ? ', added by you' : '')) + ' · ' + esc(m.time) + '</span></div>';
-    }).join('') + (lr && lr.pend ? '<div class="t-wa-m is-out is-ai is-held"><p class="t-wa-text" dir="auto">' + esc(lr.text) + '</p>' +
-      '<span class="t-wa-t">' + mark(10) + ' AiMY' + (lr.tpl ? ', template' : '') + ' · <span data-due="' + lr.due + '|clock">Sending in ' + waClock(lr.due - Date.now()) + '</span></span></div>' : '');
+    const list = (from ? '<button class="t-inline-link t-waw-more" type="button" data-wa-all="' + c.id + '">Show the ' + plural(from, 'earlier message') + '</button>' : '') +
+      ms.slice(from).map((m) => {
+        const h = m.day !== day ? '<p class="t-wa-day">' + esc(dayLabel(m.day)) + '</p>' : '';
+        day = m.day;
+        return h + '<div class="t-wa-m ' + (m.dir === 'out' ? 'is-out' : 'is-in') + (m.ai ? ' is-ai' : '') + '"><p class="t-wa-text" dir="auto">' + esc(m.text) + '</p>' +
+          '<span class="t-wa-t">' + (m.ai ? mark(10) + ' ' : '') + esc(m.dir === 'out' ? (m.ai ? 'AiMY, for you' : 'You' + (m.tpl ? ', template' : '') + (m.own ? ', from your WhatsApp' : '')) : f + (m.added ? ', added by you' : '')) + ' · ' + esc(m.time) + '</span></div>';
+      }).join('') + (lr && lr.pend ? '<div class="t-wa-m is-out is-ai is-held"><p class="t-wa-text" dir="auto">' + esc(lr.text) + '</p>' +
+        '<span class="t-wa-t">' + mark(10) + ' AiMY' + (lr.tpl ? ', template' : '') + ' · <span data-due="' + lr.due + '|clock">Sending in ' + waClock(lr.due - Date.now()) + '</span></span></div>' : '');
     const tpl = waTplOk().filter((x) => x.k === WA_TPL_ON)[0];
     /* Without AiMY Connect: no 24 hours and no templates, since it is their
-       own number. The box writes the message, Open in WhatsApp hands it to
-       their app and logs it here, and a reply is pasted in by hand. */
+       own number. What you write below opens WhatsApp with it and is logged
+       here; their reply is pasted in by hand. */
     const own = c.wa && !connectOn();
-    const adding = WA_ADD === c.id;
-    const ownBox = '<div class="t-wa-box"><textarea class="input t-wa-in" id="waText" rows="3" placeholder="Write to ' + esc(first(c.name)) + '…" aria-label="Your message to ' + esc(c.name) + '"></textarea>' +
-        '<div class="t-wa-end"><p class="t-wa-win">Opens WhatsApp with this message on your own number; it is logged here when you press it.</p>' +
-        '<button class="s-insight-lnk primary" type="button" data-wa-open="' + c.id + '">' + svg('wa', 14) + 'Open in WhatsApp</button></div>' +
-        (adding ? '<div class="t-wa-add"><textarea class="input t-wa-in" id="waReply" rows="2" placeholder="Paste what ' + esc(first(c.name)) + ' wrote" aria-label="Their reply"></textarea>' +
+    const foot = !c.wa ? '<p class="t-wa-win">' + esc(f) + ' has not opted in to WhatsApp, so nothing can go there. Tell me what to write below and it goes by email to ' + esc(c.email || 'the address on file') + '.</p>'
+      : own ? '<p class="t-wa-win">Your own WhatsApp. Write below, or tell me what to send: it opens WhatsApp with the message and is logged here.</p>' +
+        (WA_ADD === c.id ? '<div class="t-wa-add"><textarea class="input t-wa-in" id="waReply" rows="2" placeholder="Paste what ' + esc(f) + ' wrote" aria-label="Their reply"></textarea>' +
           '<p class="t-acts"><button class="b-ghost" type="button" data-wa-add="">Cancel</button><button class="s-insight-lnk" type="button" data-wa-addgo="' + c.id + '">Add their reply</button></p></div>'
-          : '<p class="t-acts t-wa-done"><button class="b-ghost" type="button" data-wa-add="' + c.id + '">Add their reply</button></p>') + '</div>';
-    const box = own ? ownBox : !c.wa ? '<p class="t-wa-win">' + esc(first(c.name)) + ' has not opted in to WhatsApp, so nothing can go there. Email reaches them at ' + esc(c.email || 'the address on file') + '.</p>'
-      : hrs ? '<div class="t-wa-box"><textarea class="input t-wa-in" id="waText" rows="3" placeholder="Write to ' + esc(first(c.name)) + '…" aria-label="Your reply to ' + esc(c.name) + '"></textarea>' +
-          '<div class="t-wa-end"><p class="t-wa-win">Open for ' + plural(hrs, 'more hour') + '. After that, only an approved template can start it again.</p>' +
-          '<button class="s-insight-lnk primary" type="button" data-wa-send="' + c.id + '">' + svg('send', 14) + 'Send</button></div></div>'
-      : '<div class="t-wa-box"><p class="t-wa-win">' + (ms.length ? 'More than 24 hours since ' + esc(first(c.name)) + ' last wrote' : 'No conversation yet') + ', so it opens with one of the approved templates.</p>' +
-          '<div class="b-cuts t-wa-tpls" role="group" aria-label="Templates">' + waTplOk().map((x) => '<button class="filter-chip' + (WA_TPL_ON === x.k ? ' active' : '') + '" type="button" data-wa-tpl="' + x.k + '" aria-pressed="' + (WA_TPL_ON === x.k) + '">' + esc(x.label) + '</button>').join('') + '</div>' +
-          (tpl ? '<div class="t-msg"><p class="t-msg-body">' + esc(waFill(tpl.text, c)) + '</p><div class="t-msg-end"><p class="t-msg-foot">To ' + esc(first(c.name)) + ' on WhatsApp · an approved template.</p>' +
-            '<button class="s-insight-lnk primary" type="button" data-wa-send="' + c.id + '">' + svg('send', 14) + 'Send the template</button></div></div>' : '') + waAskBox(c) + '</div>';
-    return '<div class="s-home">' +
-      '<div class="b-topbar s-block-wide"><button class="s-back" type="button"' + goAttr({ on: 'calls', q: 'inbox' }) + '>' + svg('back', 14) + 'Interactions</button>' +
-        '<span class="b-draft-acts">' + (canCall(c) ? '<button class="b-ghost" type="button" data-call="' + c.id + '">' + svg('phone', 14) + 'Call</button>' : '') +
-          '<button class="b-ghost" type="button"' + goAttr({ on: 'calls', lg: c.id }) + '>Log a call from elsewhere</button></span></div>' +
-      '<section class="s-block s-block-wide t-wa-page" aria-label="WhatsApp with ' + esc(c.name) + '">' +
-        '<div class="s-camp-list-head"><h2 class="s-block-h">' + esc(c.name) + '</h2>' +
-          '<span class="s-block-say">WhatsApp · ' + esc(c.wa ? 'opted in ' + sayWhen(c.waDay != null ? c.waDay : -3) + (connectOn() ? '' : ' · your own number') : 'no opt-in') + ' · ' + esc(reqOf(c).title) + ', ' + esc(accOf(reqOf(c)).name) + '</span></div>' +
-        '<div class="t-wa">' + (list || '<p class="b-vfoot">Nothing on WhatsApp yet.</p>') + '</div>' +
-        waAutoSay(c, ms) +
-        (owed && !held ? waAimy(c, last) : '') +
-        (owed && !held && hrs && c.wa ? '<div class="t-wa-sugs" role="group" aria-label="Replies I wrote"><span class="t-wa-sugs-h">' + mark(11) + 'Replies I wrote</span>' +
-          waSuggest(c, last).map((x, i) => '<button class="t-wa-sug" type="button" data-wa-sug="' + i + '|' + c.id + '">' + esc(x) + '</button>').join('') +
-          '<button class="t-inline-link t-wa-none" type="button" data-wa-done="' + last.id + '">Needs no reply</button></div>'
-          : owed ? '<p class="t-acts t-wa-done"><button class="b-ghost" type="button" data-wa-done="' + last.id + '">Needs no reply</button></p>' : '') +
-        (lr && lr.pend ? '' : box) +
-      '</section></div>';
+          : '<p class="t-acts t-wa-done"><button class="b-ghost" type="button" data-wa-add="' + c.id + '">Add their reply</button></p>')
+      : hrs ? '<p class="t-wa-win">Open for ' + plural(hrs, 'more hour') + '. Write below, or tell me what to send. After that, only an approved template can start it again.</p>'
+      : '<p class="t-wa-win">' + (ms.length ? 'More than 24 hours since ' + esc(f) + ' last wrote' : 'No conversation yet') + ', so it opens with one of the approved templates.</p>' +
+        '<div class="b-cuts t-wa-tpls" role="group" aria-label="Templates">' + waTplOk().map((x) => '<button class="filter-chip' + (WA_TPL_ON === x.k ? ' active' : '') + '" type="button" data-wa-tpl="' + x.k + '" aria-pressed="' + (WA_TPL_ON === x.k) + '">' + esc(x.label) + '</button>').join('') + '</div>' +
+        (tpl ? '<div class="t-msg"><p class="t-msg-body">' + esc(waFill(tpl.text, c)) + '</p><div class="t-msg-end"><p class="t-msg-foot">To ' + esc(f) + ' on WhatsApp · an approved template.</p>' +
+          '<button class="s-insight-lnk primary" type="button" data-wa-send="' + c.id + '">' + svg('send', 14) + 'Send the template</button></div></div>' : '') + waAskBox(c);
+    const sugs = owed && !held && hrs && c.wa && !own ? '<div class="t-wa-sugs" role="group" aria-label="Replies I wrote"><span class="t-wa-sugs-h">Replies I wrote</span>' +
+        waSuggest(c, last).map((x, i) => '<button class="t-wa-sug" type="button" data-wa-sug="' + i + '|' + c.id + '">' + esc(x) + '</button>').join('') +
+        '<button class="t-inline-link t-wa-none" type="button" data-wa-done="' + last.id + '">Needs no reply</button></div>'
+      : owed ? '<p class="t-acts t-wa-done"><button class="b-ghost" type="button" data-wa-done="' + last.id + '">Needs no reply</button></p>' : '';
+    return '<section class="t-waw" aria-label="WhatsApp with ' + esc(c.name) + '">' +
+        '<div class="t-waw-head"><span class="t-waw-name">' + svg('wa', 16) + '<b>' + esc(c.name) + '</b></span>' +
+          '<span class="t-waw-meta">WhatsApp · ' + esc(c.wa ? 'opted in ' + sayWhen(c.waDay != null ? c.waDay : -3) + (connectOn() ? '' : ' · your own number') : 'no opt-in') + ' · ' + esc(reqOf(c).title) + ', ' + esc(accOf(reqOf(c)).name) + '</span>' +
+          '<span class="t-waw-acts">' + (canCall(c) ? '<button class="b-ghost" type="button" data-call="' + c.id + '">' + svg('phone', 14) + 'Call</button>' : '') +
+            '<button class="b-ghost" type="button"' + goAttr({ on: 'calls', lg: c.id }) + '>Log a call from elsewhere</button>' +
+            '<button class="b-ghost" type="button"' + goAttr({ cand: c.id }) + '>Open ' + esc(f) + '</button></span></div>' +
+        '<div class="t-wa">' + (list || '<p class="t-wa-win">Nothing on WhatsApp yet.</p>') + '</div>' +
+        (lr && lr.pend ? '' : '<div class="t-waw-foot">' + foot + '</div>') +
+      '</section>' +
+      waAutoSay(c, ms) + (owed && !held ? waAimy(c, last) : '') + sugs;
+  }
+  /* The thread's conversation in the canvas: found, or started, for this desk. */
+  const waChatOf = (c) => CHATS.filter((x) => x.desk === DESK && x.wa === c.id)[0] || null;
+  function waChatHere(c) {
+    let ch = waChatOf(c);
+    if (!ch) { ch = { id: uid('ch'), desk: DESK, title: 'WhatsApp with ' + c.name, wa: c.id, turns: [] }; CHATS.push(ch); }
+    if (!ch.turns.some((t) => t.kind === 'wa')) ch.turns.push({ id: uid('t'), who: 'aimy', kind: 'wa', cand: c.id });
+    CHAT_AT = ch.id;
+    saveChats();
+    return ch;
+  }
+  function openWaChat(c) {
+    if (!c) return;
+    waChatHere(c);
+    WA_TPL_ON = null; WA_ADD = null; WA_ALL = null;
+    byId('ntfPanel').hidden = true; byId('ntfBell').setAttribute('aria-expanded', 'false');
+    peekHide();
+    if (canvasShown()) paintThread(); else openCanvas();
+  }
+  /* A reply AiMY wrote, or the words you gave it, as a draft under the
+     thread: changed in place or by saying so, and sent with one press. */
+  function waDraft(c, text, asked, mine) {
+    const ch = waChatHere(c);
+    ch.turns.forEach((t) => { if (t.kind === 'draft' && !t.done) doneTurn(t, 'Rewritten below.'); });
+    aiTurn({ kind: 'draft', cand: c.id, text: text, mine: !!mine }, '', asked || null, false);
+  }
+  /* Where the thread card sits: at the end of its chat whenever the thread
+     changed since it was drawn (a message in or out, a reply AiMY held or
+     took back, one set aside). Returns whether it moved. */
+  function waPlace(ch) {
+    const c = DB.byId[ch.wa];
+    if (!c) return false;
+    const ms = msgsOf(c.id);
+    const sig = ms.map((m) => m.id + (D.waDone[m.id] ? 'd' : '') + (D.waAi[m.id] ? (D.waAi[m.id].undone ? 'u' : D.waAi[m.id].pend ? 'p' : 'a') : '')).join(',');
+    let i = ch.turns.findIndex((t) => t.kind === 'wa');
+    if (i < 0) { ch.turns.push({ id: uid('t'), who: 'aimy', kind: 'wa', cand: c.id, sig: sig }); saveChats(); return true; }
+    const t = ch.turns[i];
+    if (t.sig === sig) return false;
+    const moved = t.sig !== undefined && i !== ch.turns.length - 1;
+    if (moved) { ch.turns.splice(i, 1); ch.turns.push(t); }
+    t.sig = sig;
+    saveChats();
+    return moved;
   }
   function waAskBox(c) {
     const mine = waAsks().filter((a) => a.by === me().name).pop();
@@ -5801,11 +5856,10 @@
       : 'Need a different one? The HR Manager adds templates, and WhatsApp approves each before it can go. ') +
       '<button class="t-inline-link" type="button" data-wa-ask="' + c.id + '">' + (mine ? 'Ask for another' : 'Ask for one') + '</button></p>';
   }
-  function sendWa(c) {
+  function sendWa(c, typed) {
     const hrs = waHrs(c), tpl = waTplOk().filter((x) => x.k === WA_TPL_ON)[0];
-    const el = byId('waText');
-    const text = hrs ? (el ? el.value.trim() : '') : tpl ? waFill(tpl.text, c) : '';
-    if (!text) { toast(hrs ? 'Write something first.' : 'Pick a template first.'); return; }
+    const text = hrs ? String(typed || '').trim() : tpl ? waFill(tpl.text, c) : '';
+    if (!text) { toast(hrs ? 'Write it below, or tell me what to send.' : 'Pick a template first.'); return; }
     const m = { id: 'w' + Date.now().toString(36), cand: c.id, dir: 'out', day: 0, time: nowHM(), text: text, by: ME, tpl: hrs ? null : tpl.k };
     D.msgs.push(m); DB.msgs.push(m);
     const e = note(c, 'msg', 'On WhatsApp to ' + first(c.name) + ': “' + text + '”');
@@ -5815,20 +5869,6 @@
       'Through AiMY Connect. It is on their history too.');
   }
 
-  /* THEIR OWN WHATSAPP: wa.me opens the app or WhatsApp Web with the text
-     written; the recruiter presses send there. The log is made on the press,
-     with Undo for the time it was not sent after all. */
-  function openWa(c) {
-    const el = byId('waText'), text = el ? el.value.trim() : '';
-    if (!text) { toast('Write something first.'); return; }
-    try { window.open('https://wa.me/' + String(c.phone || '').replace(/\D/g, '') + '?text=' + encodeURIComponent(text), '_blank', 'noopener'); } catch (e) {}
-    const m = { id: 'w' + Date.now().toString(36), cand: c.id, dir: 'out', day: 0, time: nowHM(), text: text, by: ME, own: true };
-    D.msgs.push(m); DB.msgs.push(m);
-    const e = note(c, 'msg', 'On WhatsApp from ' + first(me().name) + '’s own number to ' + first(c.name) + ': “' + text + '”');
-    paint();
-    toast('Opened WhatsApp with the message', () => { D.msgs = D.msgs.filter((x) => x.id !== m.id); DB.msgs = DB.msgs.filter((x) => x.id !== m.id); unmake('events', e); save(); paint(); },
-      'Logged on ' + first(c.name) + '’s thread. Undo if you did not send it.');
-  }
   function addWaReply(c) {
     const el = byId('waReply'), text = el ? el.value.trim() : '';
     if (!text) { toast('Paste what they wrote first.'); return; }
@@ -6229,7 +6269,8 @@
     const how = waAuto(c) ? (shut ? 'It has been more than 24 hours since ' + first(c.name) + ' wrote, so it goes as the approved template “' + tpl.label + '”, shown here as it will read.' : 'It goes on WhatsApp through AiMY Connect.')
       : c.wa ? 'It opens your own WhatsApp with this text, and is logged on ' + first(c.name) + '’s thread.' : first(c.name) + ' has not opted in to WhatsApp, so it goes by email to ' + (c.email || 'the address on file') + '.';
     const go = waAuto(c) ? 'Send on WhatsApp' : c.wa ? 'Open in WhatsApp' : 'Send by email';
-    return '<p>A draft to <b>' + esc(c.name) + '</b>. Change it here, or tell me what to change (“shorter”, or what it should say).</p>' +
+    return (t.mine ? '<p>Your words, ready for <b>' + esc(first(c.name)) + '</b>. Change anything here first if you like.</p>'
+      : '<p>A draft to <b>' + esc(c.name) + '</b>. Change it here, or tell me what to change (“shorter”, or what it should say).</p>') +
       '<textarea class="input t-dr-in" rows="4" data-dr-text="' + t.id + '" aria-label="The message to ' + esc(c.name) + '"' + (shut ? ' readonly' : '') + '>' + esc(shut ? waFill(tpl.text, c) : t.text) + '</textarea>' +
       '<p class="t-log-will">' + esc(how) + '</p>' +
       '<p class="t-acts"><button class="btn btn-brand btn-sm" type="button" data-dr-go="' + t.id + '">' + esc(go) + '</button><button class="btn btn-ghost btn-sm" type="button" data-turn-leave="' + t.id + '">Leave it</button></p>';
@@ -6251,7 +6292,7 @@
     }
     const how = waAuto(c) ? 'on WhatsApp' : c.wa ? 'from your own WhatsApp' : 'by email';
     doneTurn(t, 'Sent to ' + esc(first(c.name)) + ' ' + how + ': “' + esc(text) + '”',
-      c.wa ? [{ label: 'See it in ' + first(c.name) + '’s thread', go: { on: 'calls', th: c.id } }] : [{ label: 'Open ' + first(c.name), go: { cand: c.id } }]);
+      c.wa ? ((chatNow() || {}).wa === c.id ? [] : [{ label: 'See it in ' + first(c.name) + '’s thread', go: { on: 'calls', th: c.id } }]) : [{ label: 'Open ' + first(c.name), go: { cand: c.id } }]);
     paint(); paintThread();
     toast((c.wa && !waAuto(c) ? 'Opened WhatsApp with the message' : 'Sent to ' + first(c.name) + ' ' + how), () => {
       if (m) { D.msgs = D.msgs.filter((x) => x.id !== m.id); DB.msgs = DB.msgs.filter((x) => x.id !== m.id); }
@@ -6323,9 +6364,8 @@
 
   /* ── INTERACTIONS ── who to reach, what came in, and everything said. */
   function callsPage() {
-    /* A thread and the call-from-elsewhere form are pages of their own. */
+    /* The call-from-elsewhere form is a page of its own; a thread is a chat. */
     if (S.lg) return elsewherePage();
-    if (S.th && DB.byId[S.th]) return threadPage(DB.byId[S.th]);
     const list = toCall(), miss = missed(), log = myCalls(), owed = waOwed(), aiN = waAiDone().length;
     /* "missed" was the Inbox's old name; links to it still land. */
     const tab = S.q === 'missed' || S.q === 'inbox' ? 'inbox' : S.q === 'log' ? 'log' : 'tocall';
@@ -10483,13 +10523,17 @@
     ? '<div class="msg-avatar user-av">' + esc(me().name.split(' ').map((w) => w[0]).join('').slice(0, 2)) + '</div>'
     : '<div class="msg-avatar aimy-av">' + mark(14) + '</div>';
   const turnBody = (t) => t.html || (t.kind === 'brief' ? briefHtml(t) : t.kind === 'readback' ? readbackHtml(t)
-    : t.kind === 'book' ? bookTurnHtml(t) : t.kind === 'wu' ? wuTurnHtml(t) : t.kind === 'draft' ? draftTurnHtml(t) : t.kind === 'logsay' ? logSayHtml(t) : '');
+    : t.kind === 'wa' ? waTurnHtml(t) : t.kind === 'book' ? bookTurnHtml(t) : t.kind === 'wu' ? wuTurnHtml(t) : t.kind === 'draft' ? draftTurnHtml(t) : t.kind === 'logsay' ? logSayHtml(t) : '');
   const turnHtml = (t) => t.who === 'you'
     ? '<div class="chat-msg user">' + msgAvatar('you') + '<div class="msg-bubble">' + t.html + '</div></div>'
     : '<div class="chat-msg aimy"><div class="msg-bubble">' + turnBody(t) +
         (t.acts && t.acts.length ? '<p class="t-acts">' + t.acts.map(actBtn).join('') + '</p>' : '') + '</div></div>';
-  function paintThread() {
+  function paintThread(keep) {
     const host = byId('overlayThread'), ch = chatNow();
+    const wc = ch && ch.wa ? DB.byId[ch.wa] : null;
+    const moved = wc ? waPlace(ch) : false, top = host.scrollTop;
+    byId('overlayInput').placeholder = wc ? 'Write to ' + first(wc.name) + ', or tell me what to send…' : 'Ask AiMY anything…';
+    paintBasis();
     const turns = ch ? ch.turns : [];
     if (!turns.length && !THINK) {
       THREAD_SEEN = 0;
@@ -10501,7 +10545,7 @@
           '<div class="msg-bubble"><span class="t-shimmer" data-text="Reading the requisitions">Reading the requisitions</span></div></div>' : '');
       if (turns.length > THREAD_SEEN && host.lastElementChild) host.lastElementChild.classList.add('b-arrive');
       THREAD_SEEN = turns.length;
-      host.scrollTop = host.scrollHeight;
+      host.scrollTop = keep && !moved ? top : host.scrollHeight;
     }
     paintChats();
   }
@@ -10516,6 +10560,8 @@
         : '<p class="ov-chat-none">Nothing yet. Ask AiMY something and it lands here.</p>');
   }
   function paintBasis() {
+    const wc = (chatNow() || {}).wa && DB.byId[chatNow().wa];
+    if (wc) { byId('overlayContextTags').innerHTML = ['WhatsApp', wc.name + ', ' + reqOf(wc).title].map((t) => '<span class="overlay-context-tag">' + esc(t) + '</span>').join(''); return; }
     const tags = [isHR() || isBU() ? 'Every requisition' : isClient() ? accOf(deskReqs()[0] || DB.reqs[0]).name + '’s requisitions' : 'Your requisitions'];
     if (S.req && DB.reqById[S.req]) tags.push(DB.reqById[S.req].title);
     if (S.cand && DB.byId[S.cand] && sees(DB.byId[S.cand])) tags.push(DB.byId[S.cand].name);
@@ -10559,6 +10605,7 @@
     if (!t || THINK) return;
     if (PENDING) { byId('overlayInput').value = ''; callCorrect(t); return; }
     if (fcTyped(t)) { byId('overlayInput').value = ''; return; }
+    { const wc = threadCand(); if (wc && waTyped(wc, t)) { byId('overlayInput').value = ''; return; } }
     if (draftCorrect(t) || wuCorrect(t)) { byId('overlayInput').value = ''; return; }
     const bar = document.querySelector('.overlay-input-bar');
     byId('overlayInput').value = '';
@@ -10581,17 +10628,15 @@
     const level = m && m[2] ? LEVELS.filter((l) => l.toLowerCase() === m[2].toLowerCase())[0] : role ? role.level : 'Mid-level';
     return { title: title, level: level, seats: n, role: role };
   }
-  /* THE BAR KNOWS THE THREAD (Engy, 10 Nov, direction 3). On a WhatsApp
-     thread the bar is about that person: "tell him I'll call at 4" or "ask
-     for his CV" is written into the reply box, in AiMY's words, ready to
-     edit and send. A question about them, or anything else, goes on to the
-     chat as before. */
-  const threadCand = () => (S.on === 'calls' && S.th && DB.byId[S.th] ? DB.byId[S.th] : null);
-  function threadWrite(c, t) {
+  /* THE BOX KNOWS THE THREAD (Engy, 10 Nov; in the chat since 8 Dec). In a
+     thread's chat, "tell him I'll call at 4" or "ask for his CV" becomes a
+     draft in AiMY's words; words plainly for them ("Hi Adham, ...") go to
+     them at once while the 24 hours are open, with Undo; words that might be
+     for either come back as a draft to send or leave. A question about them,
+     or anything else, is asked of AiMY. */
+  const threadCand = () => { const ch = canvasShown() && chatNow(); return ch && ch.wa && DB.byId[ch.wa] || null; };
+  function threadCompose(c, t) {
     const lc = t.toLowerCase(), f = first(c.name);
-    if (!/^(tell|ask|let|say|reply|write|send|remind|thank|confirm)\b/.test(lc)) return false;
-    const box = byId('waText');
-    if (!box) return false;
     const r = waRead(t), bits = [];
     if (r.time || /\bcall\b/.test(lc)) bits.push(r.time ? 'I’ll call you ' + whenSay(r) + '.' : 'I’ll give you a call shortly.');
     if (/\bcv|resume\b/.test(lc)) bits.push('Could you send me your latest CV?');
@@ -10601,18 +10646,36 @@
     const said = t.replace(/^(tell|ask|let|say|reply|write|send|remind|confirm)\s+(him|her|them|\w+)\s+(know\s+)?(that\s+|to\s+|about\s+)?/i, '').replace(/[.!?]+$/, '');
     if (/\binterview\b/.test(lc) && !bits.length) bits.push(said.split(/\s+/).length >= 3 ? said.charAt(0).toUpperCase() + said.slice(1) + '.' : 'I’ll send you the interview details shortly.');
     if (/\bthank/.test(lc) && !bits.length) bits.push('Thank you for getting back to me.');
-    if (!bits.length) {
-      bits.push(said.charAt(0).toUpperCase() + said.slice(1) + '.');
-    }
-    box.value = 'Hi ' + f + '. ' + bits.join(' ') + ' ' + first(me().name);
-    box.focus({ preventScroll: true }); box.setSelectionRange(box.value.length, box.value.length);
-    box.animate([{ boxShadow: '0 0 0 3px rgba(139, 79, 244, 0.45)' }, { boxShadow: '0 0 0 0 rgba(139, 79, 244, 0)' }], { duration: 700, easing: 'ease-out' });
-    box.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    if (!bits.length) bits.push(said.charAt(0).toUpperCase() + said.slice(1) + '.');
+    return 'Hi ' + f + '. ' + bits.join(' ') + ' ' + first(me().name);
+  }
+  /* A question about them, answered from their record in the thread's chat:
+     notice, pay, where they stand. */
+  function waAnswer(c, t) {
+    const lc = t.toLowerCase(), f = first(c.name), q = reqOf(c), b = q.budget;
+    let html = '';
+    if (/\bnotice\b/.test(lc)) html = c.notice ? esc(f) + ' said <b>' + esc(c.notice) + '</b>' + (/notice/i.test(c.notice) ? '' : ' notice') + ', on the phone screen.' : esc(f) + ' hasn’t said what notice they have yet. Say “ask for his notice” and I’ll write it.';
+    else if (/\b(salary|pay|expect|expecting|band|money)\b/.test(lc)) html = (c.salary ? esc(f) + ' expects <b>' + esc(c.salary) + '</b>, said on the phone screen.' : esc(f) + ' hasn’t said what they expect yet.') +
+      (b ? ' The band on the requisition is <b>' + esc(money(b.min)) + '–' + esc(b.max.toLocaleString('en-US')) + '</b> a month.' : '');
+    else if (/\b(stage|where|stand|status)\b/.test(lc)) html = esc(f) + ' is at <b>' + esc(STAGE[c.stage].label) + '</b> for ' + esc(q.title) + ', ' + esc(accOf(q).name) + '.';
+    if (!html) return false;
+    const ch = waChatHere(c);
+    ch.turns.push({ who: 'you', html: esc(t) }, { who: 'aimy', html: html, acts: [{ label: 'Open ' + f, go: { cand: c.id } }] });
+    saveChats(); paintThread();
     return true;
   }
+  function waTyped(c, t) {
+    const lc = t.toLowerCase(), f = first(c.name).toLowerCase();
+    if (/^(tell|ask|let|say|reply|write|send|remind|thank|confirm)\b/.test(lc)) { waDraft(c, threadCompose(c, t), t); return true; }
+    const greet = /^(hi|hello|hey|dear|good (morning|afternoon|evening)|thanks|thank you|salam)\b|^(مرحبا|أهلا|اهلا|السلام)/i.test(t) || lc.indexOf(f + ',') === 0;
+    const third = new RegExp('\\b(he|she|him|her|his|they|them|their|' + f + '’?s?)\\b').test(lc);
+    const toAimy = /^(what|which|who|why|how|when|where|is|are|does|did|can you|could you|show|find|summar|explain|book|schedule|open|call)\b/.test(lc);
+    if (greet && waAuto(c) && waHrs(c)) { sendWa(c, t); return true; }
+    if (!greet && (toAimy || /\?$/.test(t)) && waAnswer(c, t)) return true;
+    if (greet || (/\b(you|your)\b/.test(lc) && !third && !toAimy)) { waDraft(c, t, t, true); return true; }
+    return false;
+  }
   function ask(text) {
-    const tc = threadCand(), tt = String(text || '').trim();
-    if (tc && tt && threadWrite(tc, tt)) return;
     ASKING = String(text || '').trim() || null;
     try { askNow(text); } finally { ASKING = null; }
   }
@@ -11352,9 +11415,9 @@
     const reqStep = (q, attr) => add(q.title || 'Untitled draft', attr || 'data-req="' + q.id + '"');
     if (S.on === 'add') { const q = S.req && DB.reqById[S.req]; if (q) { reqs(); reqStep(q); } return { up: up, now: 'Add a candidate' }; }
     if (S.on === 'decide') return { up: up, now: S.q === 'send' ? 'Sending profiles' : 'Deciding' };
-    if (S.on === 'calls' && (S.th || S.lg)) {
+    if (S.on === 'calls' && S.lg) {
       add('Interactions', goAttr({ on: 'calls' }).trim());
-      return { up: up, now: S.lg ? 'Log a call from elsewhere' : (DB.byId[S.th] || {}).name || 'WhatsApp' };
+      return { up: up, now: 'Log a call from elsewhere' };
     }
     if (S.on === 'newreq') { reqs(); const a = ACCOUNTS.filter((x) => x.id === S.account)[0]; return { up: up, now: 'New requisition' + (a ? ' for ' + a.name : '') }; }
     if (S.on === 'draft') { add('Candidates', goAttr({ on: 'cands' }).trim()); const l = S.list ? D.lists.filter((x) => x.id === S.list)[0] : DRAFT; return { up: up, now: l ? l.name : 'Shortlist' }; }
@@ -11386,7 +11449,8 @@
   });
   function paint() {
     if (!outside() && isRec()) waAutoRun();
-    { const fi = byId('floatInput'), tc = threadCand(); if (fi && !fi.dataset.held) fi.placeholder = tc ? 'Ask about ' + first(tc.name) + ', or tell me what to send…' : S.on === 'cands' && !S.cand && (isRec() || isHR()) ? 'Ask AiMY for people, like “German speakers past HR”…' : 'Ask AiMY, or find a requisition or a candidate…'; }
+    if (canvasShown() && (chatNow() || {}).wa) paintThread(true);
+    { const fi = byId('floatInput'); if (fi && !fi.dataset.held) fi.placeholder = S.on === 'cands' && !S.cand && (isRec() || isHR()) ? 'Ask AiMY for people, like “German speakers past HR”…' : 'Ask AiMY, or find a requisition or a candidate…'; }
     /* The name a CV card hangs from is about to be redrawn. */
     cvHide();
     teamsRecs();
@@ -12140,7 +12204,7 @@
     if ((el = at('[data-lg-go]'))) { const t = turnById(val('data-lg-go')); if (t) logSayGo(t); return; }
     if ((el = at('[data-turn-leave]'))) { const t = turnById(val('data-turn-leave')); if (t && !t.done) { doneTurn(t, 'Left it. Nothing was ' + (t.kind === 'book' ? 'booked or sent.' : t.kind === 'draft' || t.kind === 'wu' ? 'sent.' : 'logged.')); paintThread(); } return; }
     if ((el = at('[data-connect]'))) { setConnect(val('data-connect') === 'on'); return; }
-    if ((el = at('[data-wa-open]'))) { openWa(DB.byId[val('data-wa-open')]); return; }
+    if ((el = at('[data-wa-all]'))) { WA_ALL = WA_ALL === val('data-wa-all') ? null : val('data-wa-all'); paintThread(true); return; }
     if ((el = at('[data-wa-addgo]'))) { addWaReply(DB.byId[val('data-wa-addgo')]); return; }
     if ((el = at('[data-wa-add]'))) { WA_ADD = val('data-wa-add') || null; paint(); const r = byId('waReply'); if (r) r.focus(); return; }
     if ((el = at('[data-wa-send]'))) { sendWa(DB.byId[val('data-wa-send')]); return; }
@@ -12167,13 +12231,13 @@
     }
     if ((el = at('[data-wa-col]'))) { const p = val('data-wa-col').split('|'); waColPick(p[0], Number(p[1]), !!(byId('waColLet') || {}).checked); return; }
     if ((el = at('[data-wa-draft]'))) {
-      const rec = D.waAi[val('data-wa-draft')], t = byId('waText');
-      if (rec && t) { t.value = rec.draft; t.focus(); t.setSelectionRange(t.value.length, t.value.length); toast('My draft is in the box', null, 'Change anything, then press Send.'); }
+      const id = val('data-wa-draft'), rec = D.waAi[id], m = DB.msgs.filter((x) => x.id === id)[0];
+      if (rec && m && DB.byId[m.cand]) waDraft(DB.byId[m.cand], rec.draft);
       return;
     }
     if ((el = at('[data-wa-sug]'))) {
-      const p = val('data-wa-sug').split('|'), c = DB.byId[p[1]], ms = msgsOf(c.id), t = byId('waText');
-      if (t) { t.value = waSuggest(c, ms[ms.length - 1])[Number(p[0])]; t.focus(); t.setSelectionRange(t.value.length, t.value.length); }
+      const p = val('data-wa-sug').split('|'), c = DB.byId[p[1]], ms = msgsOf(c.id);
+      waDraft(c, waSuggest(c, ms[ms.length - 1])[Number(p[0])]);
       return;
     }
     if ((el = at('[data-wa-next]'))) {
@@ -12500,6 +12564,7 @@
     }
     const was = pageKey(S);
     parse(); paint(); arrive(pageKey(S) !== was);
+    waLink();
   });
 
 
@@ -12518,6 +12583,7 @@
   if (S.ch) { const k = S.ch; delete S.ch; history.replaceState(null, '', urlOf(S)); toChapter(k, true); }
   /* Only on a desk that searches: never on a page a candidate or client opens. */
   if (!outside() && (isRec() || isHR())) { watchSearches(); paintBell(); }
+  waLink();
   /* A shared saved search runs on arrival; an old Find link for a requisition asks AiMY. */
   (function () { const run = new URLSearchParams(location.search).get('run');
     if (run) { history.replaceState(null, '', urlOf(S)); runSearch(run); } else if (FIND_FOR && (isRec() || isHR())) findChat(FIND_FOR, ''); })();
