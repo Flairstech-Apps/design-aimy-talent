@@ -10607,6 +10607,16 @@
        the rest of the canvas no longer gets, with QA's clickable track and
        Latest pill (QA aimy-canvas.js). */
     if (window.AimyScroll) window.AimyScroll.attach(byId('overlayThread'), { track: true, latest: true });
+    /* The basis bar is chrome you are done with once you read on: sales.css
+       fades it on .is-scrolled, which this product never set, so it sat over
+       the messages. Set it from the thread's own scroll, once. */
+    const th = byId('overlayThread');
+    if (!th.basisWatch) {
+      th.basisWatch = true;
+      const fade = () => byId('aimyOverlay').classList.toggle('is-scrolled', th.scrollTop > 24);
+      th.addEventListener('scroll', fade, { passive: true });
+      requestAnimationFrame(fade);
+    }
     if (CALL) paintCall();
     byId('overlayInput').focus();
   }
@@ -10662,7 +10672,10 @@
   function threadCompose(c, t) {
     const lc = t.toLowerCase(), f = first(c.name);
     const r = waRead(t), bits = [];
-    if (r.time || /\bcall\b/.test(lc)) bits.push(r.time ? 'I’ll call you ' + whenSay(r) + '.' : 'I’ll give you a call shortly.');
+    /* A call only when they asked for one, on the day they named. */
+    const wd = /\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i.exec(t);
+    const when = wd ? 'on ' + wd[1].charAt(0).toUpperCase() + wd[1].slice(1).toLowerCase() + (r.time ? ' at ' + ampm(r.time) : '') : whenSay(r);
+    if (/\bcall\b/.test(lc)) bits.push(r.time || wd ? 'I’ll call you ' + when + '.' : 'I’ll give you a call shortly.');
     if (/\bcv|resume\b/.test(lc)) bits.push('Could you send me your latest CV?');
     if (/\bnotice\b/.test(lc)) bits.push('What notice do you have to give at your current job?');
     if (/\bsalary|expect/.test(lc)) bits.push('What salary are you expecting?');
