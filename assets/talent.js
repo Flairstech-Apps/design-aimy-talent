@@ -3721,7 +3721,7 @@
   function trustCard(list, who, c) {
     const n = list.length;
     return rcard({ cap: 'Trust and law', ico: 'shield', amber: true, label: 'Trust and law', cards: [
-      '<div class="errbox">' + svg('tri', 14) + '<span><b>Egypt Law 151/2020:</b> the grace period ' + (Date.now() > Date.UTC(2026, 10, 1) ? 'ended' : 'ends') + ' around 1 Nov 2026. The licence, data protection officer and transfer permit are with legal, so first contact goes by email with a privacy notice only, as below.</span></div>',
+      '<div class="errbox">' + svg('tri', 14) + '<span><b>Egypt Law 151/2020:</b> the grace period ' + (Date.now() > Date.UTC(2026, 10, 1) ? 'ended' : 'ends') + ' around 1 Nov 2026. FlairsTech needs a licence, a registered data protection officer and a cross-border transfer permit. The dates are not confirmed by legal yet.</span></div>',
       '<div class="card" style="margin-top:12px"><h4>First contact · ' + esc(who || plural(n, 'web prospect')) + '</h4>' +
         '<div class="gate" style="border-top:0;margin-top:6px"><span class="ico ok">' + svg('mail', 18) + '</span><div><b>Email with a privacy notice</b><div class="sub">Says where we found them; one click to object and be deleted</div></div>' + rcChip('Allowed', 'ok') + '</div>' +
         rcGate('wa', 'err', 'WhatsApp', 'Needs their opt-in to FlairsTech first. Bought numbers don’t count', rcChip('Blocked', 'err', 'ban')) +
