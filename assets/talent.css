@@ -3008,3 +3008,6 @@ article.b-qcard .b-qcard-role { padding-top: 4px; color: var(--d100); }
    found people five at a time. */
 .t-yours { margin-top: 4px; }
 .t-found-more { margin: 10px 0 0; font-size: var(--fs-sm); }
+
+/* AiMY UI's Pager (9 Dec): Back and Next 16px apart, as the library sets them. */
+.t-pager .b-pager-go { gap: 16px; }

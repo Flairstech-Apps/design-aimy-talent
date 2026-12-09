@@ -2523,6 +2523,31 @@
     const hay = [c.name, c.at, c.place, c.email || '', c.phone || '', (c.skills || []).join(' '), (c.langs || []).join(' '), q.title, accOf(q).name].join(' ').toLowerCase();
     return words.every((w) => hay.indexOf(w) >= 0);
   };
+  /* AiMY UI's Pager, which is Sales' pager() (9 Dec, Engy: "the same
+     pagination as Sales and the UI library"): where you are in words, Back
+     and Next by how many as the library's text buttons, no page numbers,
+     and "N candidates, all shown." when one page holds them. `at(p)` gives
+     a page's link; `page` counts from 0. */
+  function pager(total, page, per, noun, at) {
+    if (!total) return '';
+    const pages = Math.max(1, Math.ceil(total / per));
+    if (pages === 1) return '<p class="b-vfoot t-pager">' + plural(total, noun) + ', all shown.</p>';
+    const from = page * per, to = Math.min(total, from + per);
+    return '<nav class="b-pager t-pager" aria-label="Pages of ' + esc(plural(total, noun).replace(/^[\d,]+ /, '')) + '">' +
+      '<span class="b-vfoot">' + (from + 1) + '–' + to + ' of ' + plural(total, noun) + ', page ' + (page + 1) + ' of ' + pages + '</span>' +
+      '<span class="b-pager-go">' +
+        (page > 0 ? '<button class="s-inline-btn" type="button"' + at(page - 1) + '>Back ' + per + '</button>' : '') +
+        (page < pages - 1 ? '<button class="s-inline-btn" type="button"' + at(page + 1) + '>Next ' + Math.min(per, total - to) + '</button>' : '') +
+      '</span></nav>';
+  }
+  /* After Back or Next: say the new range, as the library's Pager does, and
+     put focus on the new page's first person instead of the page's top. */
+  function pagerLanded() {
+    const v = document.querySelector('.t-pager .b-vfoot, p.t-pager'), sr = byId('findSay');
+    if (v && sr) sr.textContent = v.textContent + '.';
+    const t = document.querySelector('.t-cands .b-grid .tc-title');
+    if (t) t.focus();
+  }
   function candsPage() {
     const rqQ = S.rq && DB.reqById[S.rq] ? DB.reqById[S.rq] : null;
     /* A stage, when a report's funnel sent you here (?st=). */
@@ -2591,9 +2616,7 @@
         (selN('sourced') ? batchBar('sourced', '<button class="s-insight-lnk primary" type="button" data-contact-sel>Approve first contact for ' + plural(selN('sourced'), 'person', 'people') + '</button>')
           : cut === 'new' && list.length ? '<p class="t-acts"><button class="b-ghost" type="button" data-sel-all="sourced">Select all ' + list.length + '</button></p>' : '') +
         (list.length ? '<div class="b-grid">' + list.slice(from, to).map((c, i) => '<div class="b-slot" style="--i:' + i + '">' + candCard(c, i) + '</div>').join('') + '</div>' +
-          '<div class="b-pager"><span class="b-vfoot">' + (from + 1) + '–' + to + ' of ' + plural(list.length, 'candidate') + ' · page ' + (page + 1) + ' of ' + pages + '</span>' +
-            '<span class="b-pager-go">' + (page > 0 ? '<button class="s-inline-btn" type="button"' + keep({ q: S.q, p: page > 1 ? String(page - 1) : undefined }) + '>Previous ' + per + '</button>' : '') +
-            (left > 0 ? '<button class="s-inline-btn" type="button"' + keep({ q: S.q, p: String(page + 1) }) + '>Next ' + Math.min(per, left) + '</button>' : '') + '</span></div>'
+          pager(list.length, page, per, 'candidate', (p) => keep({ q: S.q, p: p ? String(p) : undefined }))
           /* One sentence, never a "nobody" under people AiMY just found: then
              it is nobody else. */
           : '<p class="s-none">' + (narrowed ? 'Nobody ' + (RV.res && RV.res.length ? 'else ' : '') + 'here matches' +
@@ -12441,7 +12464,7 @@
       return;
     }
     if ((el = at('[data-req]'))) { go({ req: el.getAttribute('data-req') }); return; }
-    if ((el = at('[data-go]'))) { go(JSON.parse(el.getAttribute('data-go'))); return; }
+    if ((el = at('[data-go]'))) { const pg = !!el.closest('.t-pager'); go(JSON.parse(el.getAttribute('data-go'))); if (pg) pagerLanded(); return; }
     /* The whole card is a door, written as the trailing fallback so any
        control inside it wins (Sales's rule). */
     /* The team pipeline (AIMY-2901). */
