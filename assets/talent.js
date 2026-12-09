@@ -2066,7 +2066,9 @@
   function diaryDoor() {
     const left = diaryItems(0, 0).filter((m) => !m.done && m.kind !== 'owed')
       .sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
-    const nx = left[0];
+    /* The next one, not the first: an 11:00 that is over is not what is next (9 Dec). */
+    const now = String(new Date().getHours()).padStart(2, '0') + ':' + String(new Date().getMinutes()).padStart(2, '0');
+    const nx = left.filter((m) => !m.time || m.time >= now)[0] || left[0];
     /* On the Diary, the card is the page you are on: the tabs' tint and
        aria-current, as the tab it replaced had. */
     const on = S.on === 'diary';
@@ -2117,7 +2119,7 @@
     const t = today();
     const avg = avgSent(mine());
     const team = avgSent(DB.reqs);
-    const client = waits().filter((c) => waitsOn(c) === 'client');
+    const client = queue().filter((c) => queueCut(c) === 'client');
     const tc = toCall(), miss = missed().length, cb = tc.filter((x) => x.why === 'callback').length, wa = waOwed().length;
     const me = queue().filter((c) => queueCut(c) === 'me').length;
     putRail(sideNav({
@@ -2130,8 +2132,8 @@
         act: me ? { label: 'Show the ' + me, go: { on: 'cands', q: 'me' } } : null },
       reqs: { state: 'I found', tone: avg != null && avg > team ? 'warn' : 'ok',
         say: 'You have <b>' + open.length + ' open</b>' + (avg != null ? ', and your first profile goes out in <b>' + days(avg) + '</b> against the team’s ' + days(team) + '.' : '.'),
-        ev: client.length ? [{ val: client.length, cap: 'owed an answer by clients' }] : [],
-        act: client.length ? { label: 'Show the ' + client.length + ' with clients', go: { on: 'reqs', q: 'client' } } : null },
+        ev: client.length ? [{ val: client.length, cap: client.length === 1 ? 'candidate with a client' : 'candidates with clients' }] : [],
+        act: client.length ? { label: 'Show the ' + client.length + ' with clients', go: { on: 'cands', q: 'client' } } : null },
       calls: tc.length || miss || wa
         ? { state: 'Waiting on you', tone: 'warn', say: 'You have <b>' + plural(tc.length, 'person', 'people') + '</b> to reach' +
             (miss || wa ? ', ' + listSay([miss ? '<b>' + plural(miss, 'missed call') + '</b>' : null, wa ? '<b>' + plural(wa, 'WhatsApp reply', 'WhatsApp replies') + '</b>' : null].filter(Boolean)) : '') + '.',
@@ -2147,33 +2149,67 @@
      handoff, 'The page title is the tab switcher'). It stood above
      Requisitions and Calls as well until 28 Oct. ── */
   function topBrief() {
-    const d = decisions(), w = waits(), t = today();
-    const client = w.filter((c) => waitsOn(c) === 'client');
+    const d = decisions(), t = today();
+    /* Waiting on clients is Candidates' own With the client cut, so the
+       number and the list it opens are the same people (critique, 9 Dec:
+       "2 candidates" opened a requisition that said 4). */
+    const client = queue().filter((c) => queueCut(c) === 'client').sort((a, b) => b.since - a.since);
     const oldest = d[0];
     const lines = [];
-    /* Today's interviews open in the Diary. A requisition likely to miss
-       its date is the hiring manager's to say (Engy, 29 Oct). */
-    /* One fact a sentence (5 Nov). "Results wait on your call", not
-       "decisions wait on you": Candidates' "wait on you" counts everyone
-       with a next step of yours, a different, larger set. */
-    /* AiMY tells you the day (10 Nov: "as if AiMY speaks to you"). */
+    const n = (label, attr) => '<button class="slv-n" type="button"' + attr + '>' + label + '</button>';
+    /* One fact a sentence (5 Nov), and every number a link to the people it
+       counts (9 Dec). What waits on you comes first, then what waits on
+       others, then what I did. */
     lines.push(d.length
-      ? 'I have <b>' + plural(d.length, 'result') + '</b> waiting on your call; the oldest has waited <b>' + days(oldest.since) + '</b>.'
+      ? 'I have ' + n(plural(d.length, 'result'), ' data-start="decide"') + ' waiting on your call; the oldest has waited <b>' + days(oldest.since) + '</b>.'
       : 'Nothing is waiting on your call.');
-    if (t.length) lines.push('You have <button class="slv-n" type="button"' + goAttr({ on: 'diary' }) + '>' + plural(t.length, 'interview') + '</button> today; the first is at <b>' + esc(t[0].slot) + '</b> with ' + esc(t[0].name) + '.');
+    /* The replies only you can answer (pay, a "no"), from the insight that
+       sat fifth on the page: each name opens its conversation. */
+    const held = isRec() && connectOn() ? aiNeeds().filter((x) => x.held) : [];
+    if (held.length) {
+      const what = (x) => x.x.hand === 'Asked about pay' ? 'asked about pay' : x.x.hand === 'Said no' ? 'said no' : 'needs another time';
+      lines.push(listSay(held.map((x) => n(esc(x.c.name), goAttr({ on: 'calls', th: x.c.id })) + ' ' + what(x))) + ' on WhatsApp. Only you can answer that, so I told ' +
+        (held.length === 1 ? 'them' : 'each') + ' you’ll reply today.');
+    }
+    const fc = queue().filter((c) => queueCut(c) === 'new');
+    if (fc.length) {
+      const wa = fc.filter(waAuto).length;
+      lines.push('I found ' + n(plural(fc.length, 'person', 'people'), goAttr({ on: 'cands', q: 'new' })) + ' for first contact, and they are waiting on your yes' +
+        (connectOn() ? (wa === fc.length ? '; all opted in to WhatsApp' : wa ? '; ' + wa + ' opted in to WhatsApp, and I’ll email the rest' : '; none opted in to WhatsApp, so I’ll email them') : '') + '.');
+    }
+    /* The next interview, not the first: in the afternoon the 11:00 is over. */
+    if (t.length) {
+      const now = String(new Date().getHours()).padStart(2, '0') + ':' + String(new Date().getMinutes()).padStart(2, '0');
+      const next = t.filter((c) => c.slot >= now)[0], last = t[t.length - 1];
+      lines.push('You have ' + n(plural(t.length, 'interview'), goAttr({ on: 'diary' })) + ' today; ' +
+        (next ? 'the ' + (next === t[0] ? 'first' : 'next') + ' is at <b>' + esc(next.slot) + '</b> with ' + esc(next.name) + '.'
+          : (t.length === 1 ? 'it was' : 'the last was') + ' at <b>' + esc(last.slot) + '</b> with ' + esc(last.name) + '.'));
+    }
     if (client.length) {
-      lines.push('I’m still waiting on clients for <button class="slv-n" type="button"' + goAttr({ on: 'reqs', q: 'client' }) + '>' + plural(client.length, 'candidate') + '</button>' +
+      lines.push('I’m still waiting on clients for ' + n(plural(client.length, 'candidate'), goAttr({ on: 'cands', q: 'client' })) +
         '; the oldest has been with them <b>' + days(client[0].since) + '</b>.');
     }
     const tc = toCall();
     const miss = missed();
     const waN = waOwed().length;
-    if (waN && !miss.length) lines.push('<button class="slv-n" type="button"' + goAttr({ on: 'calls', q: 'inbox' }) + '>' + plural(waN, 'WhatsApp reply', 'WhatsApp replies') + '</button> ' + 'came in for you' + '.');
-    if (miss.length) {
-      lines.push('While you were away, <button class="slv-n" type="button"' + goAttr({ on: 'calls', q: 'inbox' }) + '>' + plural(miss.length, 'person', 'people') + '</button>' +
-        ' called and got nobody' + (waN ? ', <button class="slv-n" type="button"' + goAttr({ on: 'calls', q: 'inbox' }) + '>' + plural(waN, 'WhatsApp reply', 'WhatsApp replies') + '</button> came in' : '') + (tc.filter((x) => x.why === 'callback').length ? ', and <b>' + plural(tc.filter((x) => x.why === 'callback').length, 'callback') + '</b> ' +
-        (tc.filter((x) => x.why === 'callback').length === 1 ? 'is' : 'are') + ' due today.' : '.'));
-    }
+    /* Missed calls and WhatsApp replies each open their own part of the inbox. */
+    const waLink = () => n(plural(waN, 'WhatsApp reply', 'WhatsApp replies'), goAttr({ on: 'calls', q: 'wa' }));
+    if (miss.length) lines.push('While you were away, ' + n(plural(miss.length, 'person', 'people'), goAttr({ on: 'calls', q: 'missed' })) + ' called and got nobody' +
+      (waN ? ', and ' + waLink() + ' came in.' : '.'));
+    else if (waN) lines.push(waLink() + ' came in for you.');
+    /* A callback says who, and opens their call. */
+    const cbs = tc.filter((x) => x.why === 'callback');
+    if (cbs.length === 1) lines.push(n(esc(cbs[0].c.name), ' data-call="' + cbs[0].c.id + '"') + ' asked for a callback ' + (cbs[0].c.cbWin ? 'between ' + CB_WIN[cbs[0].c.cbWin][0] + ' and ' + CB_WIN[cbs[0].c.cbWin][1] : 'today') + '.');
+    else if (cbs.length) lines.push(n(plural(cbs.length, 'callback'), goAttr({ on: 'calls' })) + ' are due today; the first is ' + esc(cbs[0].c.name) + '.');
+    /* What I did without asking, last (the old insight's closing line). */
+    const open = myOpen(), mine = (c) => !!c && open.indexOf(reqOf(c)) >= 0;
+    const booked = DB.ivs.filter((v) => v.status === 'booked' && mine(DB.byId[v.cand])).length;
+    const tests = DB.sends.filter((x) => x.status === 'sent' && mine(DB.byId[x.cand])).length;
+    const did = isRec() ? waAiDone() : [];
+    if (booked + tests + did.length) lines.push('Under rules a person approved, I ' + listSay([
+      booked ? 'booked ' + n(plural(booked, 'interview'), goAttr({ on: 'diary' })) : null,
+      tests ? 'sent ' + n(plural(tests, 'assessment'), goAttr({ on: 'asmts' })) : null,
+      did.length ? 'answered ' + n(plural(did.length, 'WhatsApp reply', 'WhatsApp replies'), goAttr({ on: 'calls' })) : null].filter(Boolean)) + '. You can undo each one.');
     const ready = d.filter((c) => c.stage === 'tech' && reqOf(c).tpl !== 'internal');
     const starts = [
       { k: 'decide', label: 'Decide the oldest one', n: d.length, why: oldest ? oldest.name + ', ' + lower(STAGE[oldest.stage].label) : 'nothing is waiting' },
@@ -2390,90 +2426,17 @@
     setTimeout(() => { fl.remove(); btn.style.visibility = ''; btn.classList.remove('is-armed'); then(); }, 420);
   }
   const listSay = (l) => l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1] : l[0] || '';
-  function todayInsights() {
-    const out = [], open = myOpen(), on = (c) => !!c && open.indexOf(reqOf(c)) >= 0;
-    /* Results waiting on your call and today's interviews are the briefing's
-       own lines and the Decide tile above; they came off here on 5 Nov so
-       each fact is said once on the page. */
-    /* First contact waiting on your yes (standalone: approval queue). */
-    const fc = queue().filter((c) => c.stage === 'sourced' && !c.contactOk);
-    if (fc.length) {
-      const reqs = open.filter((q) => fc.some((c) => c.req === q.id)), wa = fc.filter(waAuto).length;
-      out.push(insightRow({ ws: 'staged', wsSay: 'Waiting on your yes',
-        say: 'I found <b>' + plural(fc.length, 'person', 'people') + '</b> for first contact on ' + plural(reqs.length, 'requisition') + ', and they are waiting on your yes. ' + (connectOn() ? '<b>' + wa + '</b> opted in to WhatsApp, so I’ll email the rest.' : 'I’ll email each of them.'),
-        q: 'Who is waiting on first contact?',
-        a: '<p>' + reqs.map((q) => '<b>' + esc(q.title) + '</b>: ' + esc(listSay(fc.filter((c) => c.req === q.id).map((c) => c.name))) + '.').join('<br>') + ' Once you approve, I’ll send each one short message naming the role, nothing about pay.</p>',
-        acts: [{ label: 'Open them', go: { on: 'cands', q: 'new' }, primary: true }] }));
-    }
-    /* Screening on the busiest requisition (standalone: lanes, not a ranking). */
-    const early = (q, c) => rank(q, c.stage) <= rank(q, 'phone');
-    const pick = open.map((q) => ({ q: q, l: activeOf(q).filter((c) => early(q, c)) })).sort((a, b) => b.l.length - a.l.length)[0];
-    if (pick && pick.l.length >= 3) {
-      const all = (c) => c.ev.every((e) => e === 'm'), unk = (c) => c.ev.filter((e) => e === 'n').length * 2 > c.ev.length;
-      const strong = pick.l.filter(all), info = pick.l.filter((c) => !all(c) && unk(c)), talk = pick.l.filter((c) => !all(c) && !unk(c));
-      out.push(insightRow({ ws: 'recommended', wsSay: 'My read',
-        say: 'I read the ' + plural(pick.l.length, 'application') + ' on <b>' + esc(pick.q.title) + '</b>: ' +
-          (strong.length ? '<b>' + strong.length + '</b> show every must-have, ' : 'none shows every must-have yet, ') + '<b>' + talk.length + '</b> answer half or more, and <b>' + info.length + '</b> leave most unknown.',
-        q: 'Where do the ' + pick.q.title + ' applications stand?',
-        a: '<p>' + (strong.length ? '<b>Every must-have shown:</b> ' + esc(listSay(strong.map((c) => c.name))) + '.<br>' : '') +
-          (talk.length ? '<b>Worth a conversation:</b> ' + esc(listSay(talk.map((c) => c.name))) + '.<br>' : '') +
-          (info.length ? '<b>Needs info:</b> ' + esc(listSay(info.map((c) => c.name))) + '. The CV is silent on most of what matters, which is not a no.' : '') + '</p>',
-        acts: [{ label: 'Open them', go: { on: 'cands', rq: pick.q.id }, primary: true }] }));
-    }
-    /* What is on the careers page (standalone: published on the website). */
-    const off = open.filter((q) => !q.published);
-    out.push(insightRow({ ws: 'detected', wsSay: 'Careers page',
-      say: 'I see <b>' + (open.length - off.length) + ' of ' + open.length + '</b> open requisitions on the careers page.' + (off.length ? ' ' + esc(off[0].title) + (off.length > 1 ? ' and ' + plural(off.length - 1, 'other') + ' stay' : ' stays') + ' off, since off is the default.' : ''),
-      q: 'Which requisitions are off the careers page?',
-      a: '<p>' + (off.length ? off.map((q) => '<b>' + esc(q.title) + '</b>, ' + esc(accOf(q).name)).join('<br>') + '<br>Off is the default; a client-linked replacement usually stays off.' : 'Every open requisition is on the careers page.') + '</p>',
-      acts: [{ label: 'Open requisitions', go: { on: 'reqs' }, primary: true }] }));
-    /* The reports' story, in one line, its chapters behind the question. */
-    const sto = deskStory();
-    if (sto && sto.chapters.length) out.push(insightRow({ ws: 'detected', wsSay: 'From your reports',
-      say: 'I read your reports: ' + sto.head,
-      q: 'What do my reports say?',
-      a: '<p>' + sto.chapters.map((c) => '<b>' + esc(c.cap) + '.</b> ' + esc(c.title) + '.').join('<br>') + '</p>',
-      acts: [{ label: 'Open the reports', go: { on: 'reports' }, primary: true }] }));
-    /* What AiMY did without asking (standalone: the closing line). */
-    const booked = DB.ivs.filter((v) => v.status === 'booked' && on(DB.byId[v.cand])).length;
-    const tests = DB.sends.filter((x) => x.status === 'sent' && on(DB.byId[x.cand])).length;
-    /* the replies it held for you: pay and a "no" (11 Nov) */
-    const held = isRec() && connectOn() ? aiNeeds().filter((x) => x.held) : [];
-    if (held.length) out.push(insightRow({ ws: 'detected', wsSay: 'Needs you today',
-      say: held.length === 1 ? '<b>' + esc(held[0].c.name) + '</b> ' + (held[0].x.hand === 'Asked about pay' ? 'asked about pay' : 'said no') + ' on WhatsApp. I told them you’ll reply today, and my draft is on the thread.'
-        : '<b>' + plural(held.length, 'person', 'people') + '</b> wrote what only you can answer. I told each you’ll reply today; my drafts are on the threads.',
-      q: 'Why didn’t you answer them?',
-      a: '<p>' + held.map((x) => '<b>' + esc(x.c.name) + '</b>: ' + esc(lower(x.x.hand)) + ' (' + esc(ampm(x.m.time)) + ')').join('; ') + '. Pay and a “no” go to a person, so I sent only a holding reply and left you a brief with what you need to know.</p>',
-      acts: [{ label: held.length === 1 ? 'Open the thread' : 'Open Interactions', go: held.length === 1 ? { on: 'calls', th: held[0].c.id } : { on: 'calls' }, primary: true }] }));
-    /* and the WhatsApp replies it answered on its own (10 Nov) */
-    const did = isRec() ? waAiDone() : [];
-    if (booked + tests + did.length) out.push(insightRow({ ws: 'completed', wsSay: 'I did this for you',
-      say: 'Under rules a person approved, I ' + [booked ? 'booked <b>' + plural(booked, 'interview') + '</b> with their kits' : null, tests ? 'sent <b>' + plural(tests, 'assessment') + '</b>' : null,
-        did.length ? 'answered <b>' + plural(did.length, 'WhatsApp reply', 'WhatsApp replies') + '</b>' : null].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' and $1') + '. You can undo each one.',
-      q: 'What did you do without asking me?',
-      a: '<p>' + (booked ? 'I booked ' + plural(booked, 'interview') + ' inside the interviewers’ free slots and sent each its kit' + (tests ? '; I sent ' + plural(tests, 'assessment') + ' from the link on the requisition' : '') + '. ' : '') +
-        (did.length ? 'On WhatsApp: ' + did.map((x) => '<b>' + esc(x.c.name) + '</b>, ' + esc(lower(aiDid(x))) + ' (' + esc(ampm(x.rec.at)) + ')').join('; ') + '. ' : '') +
-        'Nothing reached a candidate outside the rules your HR Manager set, and you can undo each one from the record or thread it sits on.</p>',
-      acts: did.length ? [{ label: 'Open Interactions', go: { on: 'calls' }, primary: true }] : undefined }));
-    return out;
-  }
   function homePage() {
     const owed = untold();
     const late = owed.filter((c) => c.since >= TELL_DAYS);
-    const ins = todayInsights();
-    /* The briefing, then what AiMY noticed that is said nowhere else, then
-       Not told yet (Engy, 5 Nov: AiMY's read stays right under the
-       briefing). Not told yet lost its "Reads" line, its explainer and the
-       preview's own Send: the message shows once, the rows send, and one
-       button sends to everyone. */
-    const noticed = ins.length ? '<section class="s-block s-block-wide" aria-label="What I noticed for you">' +
-        '<div class="s-camp-list-head"><h2 class="s-block-h">What I noticed for you</h2>' +
-          '<span class="s-block-say">ask me about any of them, and I’ll show you the record behind it</span></div>' +
-        '<div class="t-insights">' + ins.join('') + '</div>' +
-      '</section>' : '';
+    /* The briefing, then Not told yet. What I noticed folded into the
+       briefing (critique, 9 Dec): what needs you became its lines, and the
+       FYIs live on the pages they are about. */
+    /* First names, unless two share one (two Hanys read as one person twice). */
+    const names = owed.map((c) => owed.filter((o) => first(o.name) === first(c.name)).length > 1 ? c.name : first(c.name));
+    const toAll = names.length > 3 ? names.slice(0, 2).join(', ') + ' and ' + plural(names.length - 2, 'other') : listSay(names);
     return '<div class="s-home">' +
       topBrief() +
-      noticed +
       (owed.length ? '<section class="s-block s-block-wide" id="notToldYet" aria-label="Not told yet">' +
         '<div class="s-camp-list-head"><h2 class="s-block-h">Not told yet</h2>' +
           '<span class="s-block-say">' + plural(owed.length, 'person', 'people') + ' owed an answer · ' + (late.length ? late.length + ' past the ' + TELL_DAYS + '-day limit' : 'all inside the ' + TELL_DAYS + '-day limit') + '</span></div>' +
@@ -2483,10 +2446,10 @@
             '<span class="b-owed-by">' + esc(reqOf(c).title) + ' · ' + esc(accOf(reqOf(c)).name) + '</span>' + tag(EXIT[c.exit].label, c.since >= TELL_DAYS ? 'warn' : 'neutral') + '</span>' +
             '<span class="b-owed-body">' + esc(EXIT[c.exit].label) + ' ' + esc(sayWhen(-c.since)) + (c.decline ? ': ' + esc(lower(DECLINE_K[c.decline.why].label)) : '') + '. ' +
               (c.since >= TELL_DAYS ? '<b>Past the ' + TELL_DAYS + '-day limit.</b>' : 'Tell them by ' + esc(sayDay(TELL_DAYS - c.since)) + '.') + '</span></button>' +
-          '<button class="b-owed-go t-row-go" type="button" data-tell="' + c.id + '">Send the answer</button></div>').join('') + '</div>' +
+          '<button class="b-owed-go t-row-go" type="button" data-tell="' + c.id + '" aria-label="Send the answer to ' + esc(c.name) + '">Send the answer</button></div>').join('') + '</div>' +
         moreLinks('tell', owed.length) +
         (selN('tell') ? batchBar('tell', '<button class="s-insight-lnk primary" type="button" data-tell-sel>Send the answer to ' + plural(selN('tell'), 'person', 'people') + '</button>')
-          : owed.length > 1 ? '<p class="t-acts"><button class="s-insight-lnk primary" type="button" data-tell-all="' + owed.map((c) => c.id).join(',') + '">' + svg('send', 14) + 'Send the answer to all ' + owed.length + '</button></p>' : '') +
+          : owed.length > 1 ? '<p class="t-acts"><button class="s-insight-lnk primary" type="button" data-tell-all="' + owed.map((c) => c.id).join(',') + '">' + svg('send', 14) + 'Send the answer to ' + esc(toAll) + '</button></p>' : '') +
       '</section>' : '') +
       /* Today's interviews open in the Diary; waiting on others is gone (Engy,
          29 Oct); requisitions likely to miss their date are the hiring
@@ -3695,15 +3658,22 @@
         (withSend && !many ? '<button class="s-insight-lnk primary" type="button" data-tell="' + c.id + '">' + svg('send', 14) + 'Send to ' + esc(first(c.name)) + '</button>' : '') +
       '</div></div>';
   }
+  const TELL_HOLD = 10000;
   function tell(ids) {
     const list = ids.map((id) => DB.byId[id]).filter((c) => c && c.told === false);
     if (!list.length) return;
     const es = list.map((c) => { write(c, { told: true }); return note(c, 'out', 'Told by ' + me().name + ' under the HR decline template, by ' + (waAuto(c) ? 'WhatsApp and email.' : 'email.')); });
     SEL.tell = {};
     paint();
-    toast(list.length === 1 ? 'Sent the answer to ' + first(list[0].name) : 'Sent the answer to ' + plural(list.length, 'person', 'people'),
-      () => { list.forEach((c) => write(c, { told: false })); es.forEach((e) => unmake('events', e)); paint(); },
-      'Under the HR template. Their own profile now says so.');
+    /* A message to a candidate can't be taken back once it lands, so it
+       waits TELL_HOLD before it goes, and Undo inside that window stops it
+       (critique, 9 Dec: Undo promised to recall a WhatsApp message). */
+    const who = list.length === 1 ? first(list[0].name) : plural(list.length, 'person', 'people');
+    let stopped = false;
+    toast('Sending the answer to ' + who + ' in ' + TELL_HOLD / 1000 + ' seconds',
+      () => { stopped = true; list.forEach((c) => write(c, { told: false })); es.forEach((e) => unmake('events', e)); paint(); },
+      'Undo stops it before it goes.', TELL_HOLD);
+    setTimeout(() => { if (!stopped) toast('Sent the answer to ' + who, null, 'Under the HR template. Their own profile now says so.'); }, TELL_HOLD);
   }
 
   /* ── CONSENT, AS GIVEN (P9, R8) ── each permission on its own line with
@@ -6391,7 +6361,9 @@
     if (S.lg) return elsewherePage();
     const list = toCall(), miss = missed(), log = myCalls(), owed = waOwed(), aiN = waAiDone().length;
     /* "missed" was the Inbox's old name; links to it still land. */
-    const tab = S.q === 'missed' || S.q === 'inbox' ? 'inbox' : S.q === 'log' ? 'log' : 'tocall';
+    const tab = S.q === 'missed' || S.q === 'wa' || S.q === 'inbox' ? 'inbox' : S.q === 'log' ? 'log' : 'tocall';
+    /* Today's numbers open their part of the inbox: missed calls or WhatsApp replies (9 Dec). */
+    const only = S.q === 'missed' && owed.length ? 'call' : S.q === 'wa' && miss.length ? 'msg' : null;
     const n = { tocall: list.length, inbox: miss.length + owed.length, log: null };
     const TABS = [['tocall', 'To reach'], ['inbox', 'Inbox'], ['log', 'History']];
     const counts = { callback: 0, screen: 0, applied: 0 };
@@ -6428,10 +6400,13 @@
       /* Missed calls and WhatsApp replies, newest first: calling back or
          replying clears each one. */
       const items = miss.map((t) => ({ k: 'call', t: t, day: t.day, time: t.time })).concat(owed.map((m) => ({ k: 'msg', m: m, day: m.day, time: m.time })))
+        .filter((x) => !only || x.k === only)
         .sort((a, b) => callKey(b) - callKey(a));
+      const onlyNote = only ? '<p class="t-acts t-more"><span>' + (only === 'call' ? 'Showing the ' + plural(miss.length, 'missed call') + ' only.' : 'Showing the ' + plural(owed.length, 'WhatsApp reply', 'WhatsApp replies') + ' only.') + '</span>' +
+        '<button class="s-inline-btn" type="button" data-q="inbox">Show the whole inbox</button></p>' : '';
       body = items.length
         ? aimyBlock({ text: 'While you were away, I caught ' + [miss.length ? '<b>' + plural(miss.length, 'missed call') + '</b>' : null, owed.length ? '<b>' + plural(owed.length, 'WhatsApp reply', 'WhatsApp replies') + '</b>' : null].filter(Boolean).join(' and ') +
-            '. Call back or reply, and I’ll clear each one for you.' }, true) +
+            '. Call back or reply, and I’ll clear each one for you.' }, true) + onlyNote +
           '<div class="b-log">' + logDays(items, (x, i) => {
             if (x.k === 'msg') return msgRow(x.m, i, true);
             const t = x.t;
@@ -11669,8 +11644,8 @@
     el.classList.add('is-leaving');
     setTimeout(() => { if (el.parentNode) el.remove(); }, 200);
   }
-  function toast(msg, undo, sub) {
-    const life = undo ? 6000 : 4000;
+  function toast(msg, undo, sub, hold) {
+    const life = hold || (undo ? 6000 : 4000);
     UNDO = undo || null;
     if (toastTimer) clearTimeout(toastTimer);
     const inner =
