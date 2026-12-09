@@ -2035,12 +2035,26 @@ body.is-portal .aimy-overlay { display: none !important; }
 .b-cuts-row .filter-chip { min-height: 28px; padding: 0 14px; gap: 6px; font-size: var(--fs-2xs); font-weight: var(--fw-semibold); line-height: 16px; white-space: nowrap; color: var(--ink-secondary); background: rgba(255, 255, 255, 0.04); border-color: rgba(255, 255, 255, 0.08); transition: background-color var(--t-fast) ease-out, border-color var(--t-fast) ease-out, color var(--t-fast) ease-out, transform 100ms ease-out; }
 .b-cuts-row .filter-chip:hover { background: rgba(255, 255, 255, 0.07); border-color: rgba(255, 255, 255, 0.08); color: var(--d50); }
 .b-cuts-row .filter-chip:active { transform: scale(0.97); }
-.b-cuts-row .filter-chip.active { background: var(--accent-dim); border-color: color-mix(in srgb, var(--accent) 30%, transparent); color: var(--accent-text, var(--accent)); }
+.b-cuts-row .filter-chip.active { background: var(--accent-dim); border-color: color-mix(in srgb, var(--accent) 55%, transparent); color: var(--d50); }
 .b-cuts-row .filter-chip .b-cut-n { margin-left: 0; color: inherit; opacity: 1; }
 .b-cuts-row .filter-chip:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 :root[data-theme="light"] .b-cuts-row .filter-chip { background: rgba(0, 0, 0, 0.03); border-color: rgba(0, 0, 0, 0.1); }
 :root[data-theme="light"] .b-cuts-row .filter-chip:hover { background: rgba(0, 0, 0, 0.06); }
-:root[data-theme="light"] .b-cuts-row .filter-chip.active { background: var(--accent-dim); border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
+:root[data-theme="light"] .b-cuts-row .filter-chip.active { background: var(--accent-dim); border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+/* 6. On a touch screen every control on Candidates is a 44px target
+   (critique, 9 Dec: card buttons were 32px and the cuts 28px). */
+@media (pointer: coarse), (max-width: 640px) {
+  .t-cands .b-cuts-row .filter-chip, .t-found .b-cuts-row .filter-chip { min-height: 44px; }
+  .b-qcard .tc-gov .s-insight-lnk, .b-qcard .tc-gov .b-ghost, .b-qcard .b-qcard-foot button,
+  .t-cands .b-pager .s-inline-btn, .t-cands .t-batch button, .t-cands .t-acts .b-ghost, .t-rq-btn, .t-cands .b-find { min-height: 44px; }
+  .t-cands .b-pager .s-inline-btn { display: inline-flex; align-items: center; }
+  .t-cands .b-find input { min-height: 42px; }
+  .b-qcard .t-mh-line { min-height: 44px; }
+  .b-qcard .t-cnow [data-nudge] { position: relative; }
+  .b-qcard .t-cnow [data-nudge]::before { content: ""; position: absolute; inset: -13px -6px; }
+  .t-cands .t-check.t-sel { position: relative; }
+  .t-cands .t-check.t-sel::after { content: ""; position: absolute; inset: -14px; }
+}
 @media (prefers-reduced-motion: reduce) { .b-cuts-row .filter-chip, .t-rq-btn svg { transition: none; } .b-cuts-row .filter-chip:active { transform: none; } }
 /* Every card's track the same height, so it sits at the same place in a row:
    room for a two-line name and the days under it, whichever card has them. */

@@ -3508,7 +3508,7 @@
     return aimyNote(mhAsk(rows, on), null, 'AiMY’s next question, from the must-haves') +
       '<div class="t-mh">' +
         '<button class="t-mh-line" type="button" data-mh-pin="' + esc(id) + '" aria-expanded="false" aria-describedby="mhPop-' + esc(id) + '">' +
-          counts + '<span class="t-mh-src' + (from.warn ? ' is-warn' : '') + '">' + (counts ? '· ' : '') + esc(lowFirst(from.t)) +
+          counts + '<span class="t-mh-src' + (from.warn ? ' is-warn' : '') + '">' + esc(counts ? lowFirst(from.t) : capFirst(from.t)) +
           '<span class="t-mh-more" aria-hidden="true">' + svg('down', 14) + '</span></span></button>' +
         '<div class="t-mh-pop" id="mhPop-' + esc(id) + '" role="tooltip">' +
           '<p class="t-mh-h">' + plural(rows.length, 'must-have') + ' · ' + esc(lowFirst(from.t)) + '</p><ul class="t-mh-list">' + list + '</ul>' +
@@ -3690,7 +3690,7 @@
   function trustCard(list, who, c) {
     const n = list.length;
     return rcard({ cap: 'Trust and law', ico: 'shield', amber: true, label: 'Trust and law', cards: [
-      '<div class="errbox">' + svg('tri', 14) + '<span><b>Egypt Law 151/2020:</b> the grace period ends around 1 Nov 2026. Licence, data protection officer and transfer permit are with legal.</span></div>',
+      '<div class="errbox">' + svg('tri', 14) + '<span><b>Egypt Law 151/2020:</b> the grace period ' + (Date.now() > Date.UTC(2026, 10, 1) ? 'ended' : 'ends') + ' around 1 Nov 2026. The licence, data protection officer and transfer permit are with legal, so first contact goes by email with a privacy notice only, as below.</span></div>',
       '<div class="card" style="margin-top:12px"><h4>First contact · ' + esc(who || plural(n, 'web prospect')) + '</h4>' +
         '<div class="gate" style="border-top:0;margin-top:6px"><span class="ico ok">' + svg('mail', 18) + '</span><div><b>Email with a privacy notice</b><div class="sub">Says where we found them; one click to object and be deleted</div></div>' + rcChip('Allowed', 'ok') + '</div>' +
         rcGate('wa', 'err', 'WhatsApp', 'Needs their opt-in to FlairsTech first. Bought numbers don’t count', rcChip('Blocked', 'err', 'ban')) +
@@ -7629,10 +7629,19 @@
     toast('Search stopped', () => { FIND.bg = job; paint(); FIND.timer = setTimeout(() => findDone(job), 1500); });
   }
   /* The people found, kept as a list in the shortlist's own form. */
+  const listOf = (id) => id ? D.lists.filter((x) => x.id === id)[0] || null : null;
+  function unList(id) {
+    const l = listOf(id);
+    if (!l) return;
+    D.lists = D.lists.filter((x) => x !== l); save(); paint();
+    toast('“' + l.name + '” is no longer a list', () => { D.lists.push(l); save(); paint(); });
+  }
   function findList() {
     const job = FIND.bg;
     if (!job || !FIND.res.length) return;
+    if (listOf(job.list)) return;
     const l = { id: uid('l'), name: job.name + ', ' + sayDay(0), req: job.req, crit: FIND.crit.slice(), res: FIND.res.slice(), day: 0, by: DESK };
+    job.list = l.id;
     D.lists.push(l); save(); paint();
     toast('Saved as a list', () => { D.lists = D.lists.filter((x) => x !== l); save(); paint(); }, plural(l.res.length, 'person', 'people') + ', in Your lists below.');
   }
@@ -7676,7 +7685,8 @@
     const first = !job.shown; job.shown = true;
     return (first ? '<div class="t-found-in">' : '<div>') + wrap(head(plural(FIND.res.length, 'person', 'people') + (job.fresh && job.fresh.length ? ', ' + job.fresh.length + ' new since it last ran' : '') + ' · searched at ' + esc(job.at) + (sid && job.saved ? ', your saved search' : job.saved ? '' : ', asked in the chat')) + chips +
       '<div class="t-found-row"><p class="t-found-needs"><b>Read against</b> ' + needs + '</p><div class="t-rvw-bar">' +
-        (FIND.res.length ? '<button class="s-insight-lnk primary" type="button" data-find-list>Save as a list</button>' : '') +
+        (FIND.res.length ? (listOf(job.list) ? '<button class="b-ghost t-ss-saved" type="button" aria-pressed="true" data-unlist="' + job.list + '">' + svg('check', 13) + ' Saved as a list</button>'
+          : '<button class="s-insight-lnk primary" type="button" data-find-list>Save as a list</button>') : '') +
         /* Saved is a state: pressed again, it stops being saved (with Undo). */
         (sid ? '<button class="b-ghost t-ss-saved" type="button" aria-pressed="true" data-search-del="' + sid + '">' + svg('check', 13) + ' Saved search</button>' +
             '<button class="b-ghost" type="button" data-rv-share="search|' + sid + '">Share</button>'
@@ -9885,12 +9895,14 @@
      adds to a requisition and is deleted as any shortlist does. */
   function rvSave() {
     if (!RV.res || !RV.res.length) return;
+    if (listOf(RV.list)) return;
     const lab = rvLabels(RV.crit).filter((l) => l[0] !== 'left').map((l) => l[1]);
     const name = (lab.slice(0, 3).join(', ') || 'People') + ', ' + sayDay(0);
     const res = RV.res.map((p, i) => ({ i: i, src: 'pool', pid: p.pid, name: p.name, at: p.at, place: p.place, years: p.years, langs: p.langs || [], skills: p.skills || [],
       ev: lab.map(() => 'm'), cvDay: p.applied, phone: p.phone || null, email: p.email || null,
       was: reqOf(p).title + ', ' + (p.exit ? lower(EXIT[p.exit].label) : lower(STAGE[p.stage].label)), consent: p.exit ? 'Applied before and agreed to hear about other roles.' : 'In progress on ' + reqOf(p).title + '.' }));
     const l = { id: uid('l'), name: name, req: RV.crit.req, crit: lab, res: res, day: 0, by: DESK };
+    RV.list = l.id;
     D.lists.push(l); save(); paint();
     toast('Saved as a list', () => { D.lists = D.lists.filter((x) => x !== l); save(); paint(); }, plural(res.length, 'person', 'people') + ', in Your lists on Candidates.');
   }
@@ -9911,7 +9923,8 @@
           : 'Your search for “' + esc(FIND.bg.name) + '” is in: ' + plural(FIND.res.length, 'person', 'people') + '. <button class="t-inline-link" type="button" data-rv-clear>Show them</button>') + '</p>' : '') +
       /* The filters on the left, its two moves on the right, in one row (Engy, 2 Dec). */
       '<div class="t-found-row"><div class="b-cuts t-rvw-chips" role="group" aria-label="What AiMY searched for">' + chips + '</div>' +
-        (RV.res.length ? '<div class="t-rvw-bar"><button class="s-insight-lnk primary" type="button" data-rv-save>Save as a list</button><button class="b-ghost" type="button" data-rv-clear>Clear the search</button></div>' : '') + '</div>' +
+        (RV.res.length ? '<div class="t-rvw-bar">' + (listOf(RV.list) ? '<button class="b-ghost t-ss-saved" type="button" aria-pressed="true" data-unlist="' + RV.list + '">' + svg('check', 13) + ' Saved as a list</button>'
+          : '<button class="s-insight-lnk primary" type="button" data-rv-save>Save as a list</button>') + '<button class="b-ghost" type="button" data-rv-clear>Clear the search</button></div>' : '') + '</div>' +
       (RV.res.length ? '' +
         '<div class="b-grid">' + RV.res.slice(0, RV.all ? 12 : 4).map((p, i) => '<div class="b-slot">' + candCard(p, i) + '</div>').join('') + '</div>' +
         (RV.res.length > 4 ? '<p class="t-found-more"><button class="t-inline-link" type="button" data-rv-all aria-expanded="' + !!RV.all + '">' +
@@ -11908,6 +11921,7 @@
       const y = S.on === 'reports' ? byId('pageScroll').scrollTop : 0;
       go(Object.assign({}, S, { rq: val('data-rq') || null, p: null }), true);
       if (y) byId('pageScroll').scrollTop = y;
+      const rb = document.querySelector('[data-pickopen="rqMenu"]'); if (rb) rb.focus({ preventScroll: true });
       return;
     }
     if ((el = at('[data-cfclear]'))) { go({ on: 'cands', q: S.q }, true); return; }
@@ -12011,6 +12025,7 @@
        manager: searching is a background task, not a page). */
     if ((el = at('[data-find-for]'))) { findChat(val('data-find-for'), ''); return; }
     if ((el = at('[data-find-list]'))) { findList(); return; }
+    if ((el = at('[data-unlist]'))) { unList(val('data-unlist')); return; }
     if ((el = at('[data-find-stop]'))) { findStop(); return; }
     if ((el = at('[data-found-clear]'))) { const was = FIND.bg; FIND.bg = null; paint(); toast('Results cleared', () => { FIND.bg = was; paint(); }); return; }
     if ((el = at('[data-find-flag]'))) { const i = Number(val('data-find-flag')); FIND.flagOpen = FIND.flagOpen === i ? null : i; paint(); return; }
@@ -12419,6 +12434,8 @@
       m.hidden = !m.hidden; el.setAttribute('aria-expanded', String(!m.hidden));
       const mq = !m.hidden && m.querySelector('[data-menu-q]');
       if (mq) { mq.value = ''; mq.dispatchEvent(new Event('input', { bubbles: true })); mq.focus(); }
+      /* Into the menu (critique, 9 Dec): focus stayed on the button, so the arrows did nothing. */
+      else if (!m.hidden && m.getAttribute('role') === 'menu') { const its = menuItems(m); const on = its.filter((b) => b.getAttribute('aria-current') === 'true')[0] || its[0]; if (on) on.focus(); }
       /* The clock opens on its current hour and minute. */
       if (!m.hidden) m.querySelectorAll('.t-clk-col').forEach((col) => { const on = col.querySelector('.is-on'); if (on) col.scrollTop = on.offsetTop - col.clientHeight / 2 + on.offsetHeight / 2; });
       return;
@@ -12588,8 +12605,21 @@
     byId('floatInput').value = '';
     ask(v);
   });
+  const menuItems = (m) => [...m.querySelectorAll('[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]')].filter((b) => !b.hidden && !b.disabled && b.offsetParent);
   document.addEventListener('keydown', (e) => {
     const typing = /input|textarea/i.test((document.activeElement || {}).tagName || '');
+    /* A menu's keys: arrows, Home and End move; Escape closes and returns focus to its button. */
+    const inMenu = e.target.closest && e.target.closest('[role="menu"]');
+    if (inMenu && !inMenu.hidden && /^(ArrowDown|ArrowUp|Home|End)$/.test(e.key) && !(e.target.matches && e.target.matches('[data-menu-q]'))) {
+      const its = menuItems(inMenu), i = its.indexOf(e.target);
+      if (its.length) { e.preventDefault(); its[e.key === 'Home' ? 0 : e.key === 'End' ? its.length - 1 : e.key === 'ArrowDown' ? (i + 1) % its.length : (i - 1 + its.length) % its.length].focus(); }
+      return;
+    }
+    if (inMenu && !inMenu.hidden && e.key === 'Escape' && inMenu.id) {
+      const b = document.querySelector('[data-pickopen="' + inMenu.id + '"]');
+      inMenu.hidden = true; if (b) { b.setAttribute('aria-expanded', 'false'); b.focus(); }
+      e.preventDefault(); return;
+    }
     /* Enter means the obvious next thing at every state of a call (Sales):
        start it, log it. 1 to 8 pick the outcome while logging. */
     if (e.target.matches && e.target.matches('[data-menu-q]') && (e.key === 'Enter' || e.key === 'ArrowDown')) {
