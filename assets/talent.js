@@ -2149,67 +2149,34 @@
      handoff, 'The page title is the tab switcher'). It stood above
      Requisitions and Calls as well until 28 Oct. ── */
   function topBrief() {
-    const d = decisions(), t = today();
-    /* Waiting on clients is Candidates' own With the client cut, so the
-       number and the list it opens are the same people (critique, 9 Dec:
-       "2 candidates" opened a requisition that said 4). */
-    const client = queue().filter((c) => queueCut(c) === 'client').sort((a, b) => b.since - a.since);
+    const d = decisions(), tc = toCall();
     const oldest = d[0];
     const lines = [];
     const n = (label, attr) => '<button class="slv-n" type="button"' + attr + '>' + label + '</button>';
-    /* One fact a sentence (5 Nov), and every number a link to the people it
-       counts (9 Dec). What waits on you comes first, then what waits on
-       others, then what I did. */
-    lines.push(d.length
-      ? 'I have ' + n(plural(d.length, 'result'), ' data-start="decide"') + ' waiting on your call; the oldest has waited <b>' + days(oldest.since) + '</b>.'
-      : 'Nothing is waiting on your call.');
-    /* The replies only you can answer (pay, a "no"), from the insight that
-       sat fifth on the page: each name opens its conversation. */
+    /* DISTILLED (Engy, 9 Dec: "u made the brief too long"). The brief says
+       only what nothing else on the page says: what needs you. Results
+       waiting are the Decide tile and Today's rail reading; the next
+       interview is the Diary card; clients waiting are the Requisitions
+       reading; callbacks are the Call tile and the Interactions reading;
+       what I did is the strip on Interactions. Every number still opens
+       the people it counts. */
+    /* The replies only you can answer (pay, a "no"): each name opens its conversation. */
     const held = isRec() && connectOn() ? aiNeeds().filter((x) => x.held) : [];
     if (held.length) {
       const what = (x) => x.x.hand === 'Asked about pay' ? 'asked about pay' : x.x.hand === 'Said no' ? 'said no' : 'needs another time';
-      lines.push(listSay(held.map((x) => n(esc(x.c.name), goAttr({ on: 'calls', th: x.c.id })) + ' ' + what(x))) + ' on WhatsApp. Only you can answer that, so I told ' +
-        (held.length === 1 ? 'them' : 'each') + ' you’ll reply today.');
+      lines.push(listSay(held.map((x) => n(esc(x.c.name), goAttr({ on: 'calls', th: x.c.id })) + ' ' + what(x))) + ' on WhatsApp. Only you can answer; I said you’ll reply today.');
     }
     const fc = queue().filter((c) => queueCut(c) === 'new');
-    if (fc.length) {
-      const wa = fc.filter(waAuto).length;
-      lines.push('I found ' + n(plural(fc.length, 'person', 'people'), goAttr({ on: 'cands', q: 'new' })) + ' for first contact, and they are waiting on your yes' +
-        (connectOn() ? (wa === fc.length ? '; all opted in to WhatsApp' : wa ? '; ' + wa + ' opted in to WhatsApp, and I’ll email the rest' : '; none opted in to WhatsApp, so I’ll email them') : '') + '.');
-    }
-    /* The next interview, not the first: in the afternoon the 11:00 is over. */
-    if (t.length) {
-      const now = String(new Date().getHours()).padStart(2, '0') + ':' + String(new Date().getMinutes()).padStart(2, '0');
-      const next = t.filter((c) => c.slot >= now)[0], last = t[t.length - 1];
-      lines.push('You have ' + n(plural(t.length, 'interview'), goAttr({ on: 'diary' })) + ' today; ' +
-        (next ? 'the ' + (next === t[0] ? 'first' : 'next') + ' is at <b>' + esc(next.slot) + '</b> with ' + esc(next.name) + '.'
-          : (t.length === 1 ? 'it was' : 'the last was') + ' at <b>' + esc(last.slot) + '</b> with ' + esc(last.name) + '.'));
-    }
-    if (client.length) {
-      lines.push('I’m still waiting on clients for ' + n(plural(client.length, 'candidate'), goAttr({ on: 'cands', q: 'client' })) +
-        '; the oldest has been with them <b>' + days(client[0].since) + '</b>.');
-    }
-    const tc = toCall();
-    const miss = missed();
-    const waN = waOwed().length;
+    if (fc.length) lines.push(n(plural(fc.length, 'person', 'people'), goAttr({ on: 'cands', q: 'new' })) + ' ' + (fc.length === 1 ? 'is' : 'are') + ' waiting on your yes for first contact.');
     /* Missed calls and WhatsApp replies each open their own part of the inbox. */
-    const waLink = () => n(plural(waN, 'WhatsApp reply', 'WhatsApp replies'), goAttr({ on: 'calls', q: 'wa' }));
-    if (miss.length) lines.push('While you were away, ' + n(plural(miss.length, 'person', 'people'), goAttr({ on: 'calls', q: 'missed' })) + ' called and got nobody' +
-      (waN ? ', and ' + waLink() + ' came in.' : '.'));
-    else if (waN) lines.push(waLink() + ' came in for you.');
-    /* A callback says who, and opens their call. */
-    const cbs = tc.filter((x) => x.why === 'callback');
-    if (cbs.length === 1) lines.push(n(esc(cbs[0].c.name), ' data-call="' + cbs[0].c.id + '"') + ' asked for a callback ' + (cbs[0].c.cbWin ? 'between ' + CB_WIN[cbs[0].c.cbWin][0] + ' and ' + CB_WIN[cbs[0].c.cbWin][1] : 'today') + '.');
-    else if (cbs.length) lines.push(n(plural(cbs.length, 'callback'), goAttr({ on: 'calls' })) + ' are due today; the first is ' + esc(cbs[0].c.name) + '.');
-    /* What I did without asking, last (the old insight's closing line). */
-    const open = myOpen(), mine = (c) => !!c && open.indexOf(reqOf(c)) >= 0;
-    const booked = DB.ivs.filter((v) => v.status === 'booked' && mine(DB.byId[v.cand])).length;
-    const tests = DB.sends.filter((x) => x.status === 'sent' && mine(DB.byId[x.cand])).length;
-    const did = isRec() ? waAiDone() : [];
-    if (booked + tests + did.length) lines.push('Under rules a person approved, I ' + listSay([
-      booked ? 'booked ' + n(plural(booked, 'interview'), goAttr({ on: 'diary' })) : null,
-      tests ? 'sent ' + n(plural(tests, 'assessment'), goAttr({ on: 'asmts' })) : null,
-      did.length ? 'answered ' + n(plural(did.length, 'WhatsApp reply', 'WhatsApp replies'), goAttr({ on: 'calls' })) : null].filter(Boolean)) + '. You can undo each one.');
+    const miss = missed().length, waN = waOwed().length;
+    if (miss + waN) lines.push(listSay([
+      miss ? n(plural(miss, 'missed call'), goAttr({ on: 'calls', q: 'missed' })) : null,
+      waN ? n(plural(waN, 'WhatsApp reply', 'WhatsApp replies'), goAttr({ on: 'calls', q: 'wa' })) : null].filter(Boolean)) + ' came in while you were away.');
+    /* With nothing else needing you, the results waiting lead. */
+    if (!lines.length) lines.push(d.length
+      ? 'I have ' + n(plural(d.length, 'result'), ' data-start="decide"') + ' waiting on your call; the oldest has waited <b>' + days(oldest.since) + '</b>.'
+      : 'Nothing needs you right now.');
     const ready = d.filter((c) => c.stage === 'tech' && reqOf(c).tpl !== 'internal');
     const starts = [
       { k: 'decide', label: 'Decide the oldest one', n: d.length, why: oldest ? oldest.name + ', ' + lower(STAGE[oldest.stage].label) : 'nothing is waiting' },
@@ -10147,7 +10114,7 @@
     return out;
   }
   /* AiMY opens every desk's day the same way (10 Nov). */
-  const aimyHi = () => '<p class="slv-hi">' + (hourNow() < 12 ? 'Good morning' : hourNow() < 17 ? 'Good afternoon' : 'Good evening') + ', ' + esc(first(me().name)) + '. Here’s what I found for you today:</p>';
+  const aimyHi = () => '<p class="slv-hi">' + (hourNow() < 12 ? 'Good morning' : hourNow() < 17 ? 'Good afternoon' : 'Good evening') + ', ' + esc(first(me().name)) + '.</p>';
   function deskBrief(title, lines, starts) {
     return '<section class="slv s-block-wide">' +
       '<div class="slv-head">' + mark(18) + '<h1 class="slv-title">' + esc(title) + '</h1><span class="slv-time">' + sayDay(0) + '</span></div>' + aimyHi() +
