@@ -7591,8 +7591,10 @@
     const res = gatherFind(FIND.crit);
     const job = { name: name, at: nowTime(), state: 'running', desk: DESK, saved: !!saved, req: FIND.req, res: res, out: FIND.out, more: FIND.more, fresh: fresh || null };
     FIND.res = []; FIND.bg = job;
-    /* Already run this morning: open it at once, without telling you again. */
-    if (fresh) { findDone(job, true); return; }
+    /* A saved search with people new since the morning runs like any search
+     (9 Dec, Engy: the first press opened the results at once and only the
+     second showed the search): searching first, then the results, with
+     the new people marked and first. */
     paint();
     FIND.timer = setTimeout(() => findDone(job), FIND_WAIT);
   }
@@ -7862,8 +7864,7 @@
     return 'ok';
   }
   /* A saved search runs in the background too (7 Dec), from wherever you
-     are. `see` opens what the morning rerun already found: no wait, and the
-     people new since the last run marked and first. */
+     are. `see` keeps the people new since the last run marked and first. */
   function runSearch(id, see) {
     const x = searches().filter((y) => y.id === id)[0];
     if (!x) return;
@@ -7875,7 +7876,7 @@
     if (S.on !== 'cands' || S.cand) go({ on: 'cands' });
     byId('ntfPanel').hidden = true;
     bgFind(cl, x.name, auto, true, fresh);
-    if (!see) toast('Running “' + x.name + '”', null, 'Keep working. The bell tells you when it’s done.');
+    toast('Running “' + x.name + '”', null, 'Keep working. The bell tells you when it’s done.');
     /* The results land at the top of Candidates: take you there. */
     const r = document.querySelector('[aria-label="Found by AiMY"]');
     if (r) r.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
