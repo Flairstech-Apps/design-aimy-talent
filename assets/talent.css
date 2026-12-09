@@ -782,12 +782,19 @@ body.is-portal .aimy-overlay { display: none !important; }
 .s-insight-lnk.primary, .btn-brand { border-radius: 999px; font-size: 12.5px; font-weight: 600; }
 .b-ghost { color: var(--text-strong); border-color: var(--card-border-hover); font-size: 12.5px; font-weight: 600; }
 .b-ghost:hover { color: var(--text-strong); border-color: var(--ink-muted); }
-.b-aimy, .b-qcard .b-aimy {
+.b-aimy {
   background: linear-gradient(100deg, rgba(139, 79, 244, 0.20), rgba(51, 105, 255, 0.10));
   border: 1px solid rgba(139, 79, 244, 0.28); border-radius: 12px; gap: 10px; color: var(--text-strong);
 }
 .b-aimy { padding: 14px 16px; }
-.b-qcard .b-aimy { padding: 10px 12px; }
+/* On a card the note is evidence, read last (critique, 9 Dec): the library's
+   flat 7% wash from bdr.css, no edge, no gradient, the small radius, so it
+   is not a card inside the card. */
+.b-qcard .b-aimy { padding: 10px 12px; background: color-mix(in srgb, var(--accent) 7%, transparent); border: 0; border-radius: var(--r-sm); gap: 8px; }
+/* A closed or draft card's facts, said plainly where AiMY's note sits. */
+.t-req-note { flex: 1 1 auto; margin: 10px 14px 14px; font-size: var(--fs-xs); line-height: var(--lh-snug); color: var(--ink-secondary); }
+.t-req-prog .slv-n { font-size: inherit; }
+.t-req-next { margin: -4px 14px 14px; }
 .b-aimy-mark { width: 16px; height: 18px; margin-top: 2px; }
 .b-aimy-from { font-size: 11px; color: var(--ink-muted); }
 .b-month { display: flex; align-items: center; gap: 10px; font-size: 11px; font-weight: 600; letter-spacing: .07em; color: var(--ink-muted); }

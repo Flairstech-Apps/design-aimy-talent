@@ -1678,6 +1678,11 @@
 
   /* Days to send the first profile, per requisition with one sent. Sample
      arithmetic off the opening date; the real figure needs the event. */
+  /* ONE MEASURE (critique, 9 Dec): the card said day 12, the record 24 days
+     and the rail 19 for the same requisition. It is now one figure
+     everywhere, counted from the day the requisition opened (sample
+     arithmetic until the real send event is kept; the seeded candidate
+     dates fall before some openings, so they cannot carry it). */
   function sentDays(q) {
     if (TEMPLATE[q.tpl].indexOf('sent') < 0) return null;
     const sent = DB.byReq[q.id].filter((c) => rank(q, c.maxAt) >= rank(q, 'sent'));
@@ -1686,7 +1691,9 @@
   }
   /* Open, sending to a client, and nobody sent yet this long after opening:
      the requisitions the reports' one action opens (P2). */
-  const NOSEND_DAYS = 10;
+  /* One target for the first profile, used by the card, the record, the
+     rail, the reports and the cut (it was 7 on the card and 10 on the cut). */
+  const NOSEND_DAYS = 7;
   /* Profiles per client interview against the agency rule of thumb of 3 to
      5 (R2), said as what it is, whichever side of the range it falls. */
   const versusNorm = (x) => x == null ? 'No client has met anyone yet.'
@@ -2131,7 +2138,7 @@
         say: '<b>' + plural(me, 'person', 'people') + '</b> ' + (me === 1 ? 'is' : 'are') + ' waiting on you, out of <b>' + people + '</b> on your open requisitions.',
         act: me ? { label: 'Show the ' + me, go: { on: 'cands', q: 'me' } } : null },
       reqs: { state: 'I found', tone: avg != null && avg > team ? 'warn' : 'ok',
-        say: 'You have <b>' + open.length + ' open</b>' + (avg != null ? ', and your first profile goes out in <b>' + days(avg) + '</b> against the team’s ' + days(team) + '.' : '.'),
+        say: 'You have <b>' + open.length + ' open</b>' + (avg != null ? ', and your first profile goes out <b>' + days(avg) + '</b> after a requisition opens, against the team’s ' + days(team) + '.' : '.'),
         ev: client.length ? [{ val: client.length, cap: client.length === 1 ? 'candidate with a client' : 'candidates with clients' }] : [],
         act: client.length ? { label: 'Show the ' + client.length + ' with clients', go: { on: 'cands', q: 'client' } } : null },
       calls: tc.length || miss || wa
@@ -2598,12 +2605,15 @@
     { k: 'all',    label: 'Open',               test: isOpen },
     { k: 'risk',   label: 'At risk',            test: (q) => stateOf(q) === 'risk' },
     { k: 'client', label: 'Waiting on the client', test: (q) => activeOf(q).some((c) => waitsOn(c) === 'client') },
-    { k: 'mine',   label: 'Waiting on you',     test: (q) => activeOf(q).some((c) => MEETS[c.stage] && c.fb) },
+    { k: 'mine',   label: 'Waiting on you',     test: (q) => owedOn(q).length > 0 },
     { k: 'nosend', label: 'No profile after ' + NOSEND_DAYS + ' days', test: (q) => noSend(q) },
     { k: 'hold',   label: 'On hold',            test: (q) => q.state === 'hold' },
     { k: 'closed', label: 'Closed',             test: (q) => !!CLOSED[q.state] },
     { k: 'draft',  label: 'Drafts',             test: (q) => q.state === 'draft' },
   ];
+  /* What a requisition waits on you for: the results in that are your call
+     (the Decide run's set), oldest first. */
+  const owedOn = (q) => decisions().filter((c) => c.req === q.id);
   const findHit = (q, f) => {
     if (!f) return true;
     const s = f.toLowerCase();
@@ -2640,7 +2650,9 @@
     const st = wait ? { label: 'Waiting for approval', tone: 'warn' } : REQ_STATE[stateOf(q)];
     const h = health(q);
     const act = activeOf(q);
-    const sent = act.filter((c) => c.stage === 'sent' || c.stage === 'client').length;
+    /* "With the client" is the same test as the cut and Candidates' With the client. */
+    const sent = act.filter((c) => waitsOn(c) === 'client').length;
+    const owed = isClient() ? [] : owedOn(q);
     const f = funnel(q);
     const ws = worstStep(f);
     const clock = q.state === 'draft' ? 'not open yet' : CLOSED[q.state] ? 'closed' : q.state === 'hold' ? 'paused' : h.left >= 0 ? days(h.left) + ' left' : days(-h.left) + ' past the target';
@@ -2670,9 +2682,17 @@
       '<button class="tc-title s-card-title" type="button" data-req="' + q.id + '">' + esc(q.title || 'Untitled draft') + '</button>' +
       '<p class="b-qcard-where t-req-facts">' + fact('job', q.level) + fact('users', plural(q.seats, 'seat')) + fact('loop', q.kind === 'replacement' ? 'Replacement' : 'New role') + fact('user', hmOf(q).name) + '</p>' +
       '<p class="t-req-prog">' + (CLOSED[q.state] ? 'Opened ' + sayDay(q.opened)
-        : '<b>' + act.length + '</b> in progress' + (sent ? ', <b>' + sent + '</b> with the client' : '')) + '</p>' +
+        : q.state === 'draft' ? 'Not open yet'
+        : isClient() ? '<b>' + act.length + '</b> in progress' + (sent ? ', <b>' + sent + '</b> with you' : '')
+        /* Each number opens the people it counts (critique, 9 Dec). */
+        : (act.length ? '<button class="slv-n" type="button"' + goAttr({ on: 'cands', rq: q.id }) + '>' + act.length + ' in progress</button>' : '<b>0</b> in progress') +
+          (sent ? ', <button class="slv-n" type="button"' + goAttr({ on: 'cands', q: 'client', rq: q.id }) + '>' + sent + ' with the client</button>' : '')) + '</p>' +
       (h && !isClient() ? reqTrack(q, h) : '') +
-      aimyBlock({ text: h && !isClient() ? trackRead(q, h, ws, sent) : read }, true) +
+      /* AiMY's mark only on AiMY's reading; a closed or draft card's facts
+         are plain (critique, 9 Dec). */
+      (h && !isClient() ? aimyBlock({ text: trackRead(q, h, ws, sent, owed) }, true) + reqNext(q, h, ws, owed)
+        : isClient() || CLOSED[q.state] || q.state === 'draft' ? '<p class="t-req-note">' + read + '</p>'
+        : aimyBlock({ text: read }, true)) +
     '</article>';
   }
 
@@ -8981,7 +9001,7 @@
      which keep their place at the foot, whole. Nothing is predicted; the
      one estimate, sending sooner, is said as one. The iterations and their
      references: deliverables/reports-iterations.html. */
-  const SEND_TARGET = 7, DECLINE_TARGET = 15, DAY90_TARGET = 85;
+  const SEND_TARGET = NOSEND_DAYS, DECLINE_TARGET = 15, DAY90_TARGET = 85;
   const dd = (x) => Math.round(x * 10) / 10;
   const dSay = (x) => (x === 1 ? '1 day' : x + ' days');
   const capFirst = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -9331,13 +9351,15 @@
     let t = 0, runs = null;
     segs.forEach((x) => { if (!runs && t + x.d > SEND_TARGET) runs = x; t += x.d; });
     const slow = segs.filter((x) => x.slow).sort((x, y) => y.d / y.usual - x.d / x.usual)[0];
-    const over = total > SEND_TARGET;
+    const sd = sentDays(q), age = -q.opened;
+    const over = (sent ? sd : age) > SEND_TARGET;
     return '<section class="s-block s-block-wide" aria-label="Time to the first profile"><div class="s-camp-list-head"><h2 class="s-block-h">Time to the first profile</h2>' +
       '<span class="s-block-say">' + (sent ? 'the path of the profile that went first' : 'the furthest path so far') + ', step by step · target ' + SEND_TARGET + ' days</span></div>' +
-      rulerPic({ reqs: [q], segs: segs, total: total }, total, (sent ? 'Sent after ' : 'So far: ') + dSay(total), true) +
-      aimyBlock({ text: (sent ? '<b>' + esc(lead.name) + '</b>’s profile went first, after <b>' + dSay(total) + '</b> of steps from being found'
-          : 'No profile has gone yet. The furthest along, <b>' + esc(lead.name) + '</b>, is at ' + esc(STEP_SAY[lead.stage]) + ' after <b>' + dSay(total) + '</b> of steps') +
-        (over ? ', ' + dSay(total - SEND_TARGET) + ' past the target, which ran out during ' + esc(STEP_SAY[runs.k]) + '.' : ', inside the target.') +
+      rulerPic({ reqs: [q], segs: segs, total: total }, total, (sent ? 'From being found to sent: ' : 'So far: ') + dSay(total), true) +
+      aimyBlock({ text: (sent ? 'The first profile went on <b>day ' + sd + '</b> after it opened' + (sd > SEND_TARGET ? ', ' + dSay(sd - SEND_TARGET) + ' past the target.' : ', inside the target.') +
+            ' It was <b>' + esc(lead.name) + '</b>’s, after ' + dSay(total) + ' of steps from being found.'
+          : 'No profile has gone yet, <b>day ' + age + '</b> after it opened' + (age > SEND_TARGET ? ', ' + dSay(age - SEND_TARGET) + ' past the target.' : '.') +
+            ' The furthest along, <b>' + esc(lead.name) + '</b>, is at ' + esc(STEP_SAY[lead.stage]) + ' after ' + dSay(total) + ' of steps.') +
         (slow ? ' ' + capFirst(esc(STEP_SAY[slow.k])) + ' took ' + dSay(slow.d) + ' against a usual ' + dSay(slow.usual) + '.' : over ? ' No step was slow; there are ' + segs.length + ' of them.' : ''),
         from: 'the days each step took for ' + first(lead.name) + ', from their record' }) +
       '<p class="t-acts"><button class="s-insight-lnk" type="button" data-cand="' + lead.id + '">Open ' + esc(first(lead.name)) + '</button></p>' +
@@ -11057,7 +11079,7 @@
      the first profile against the seven-day target the report uses. Rule
      based, the same arithmetic as at risk: the usual days from the furthest
      person's stage to an accepted offer. */
-  const FIRST_TARGET = 7;
+  const FIRST_TARGET = NOSEND_DAYS;
   /* THE DATES AS ONE STORY (Engy, 6 Nov): the target once, how long is
      left, and where this pace lands, in one line; the first profile in the
      next. The late part is in the warning ink, said in words too. */
@@ -11093,10 +11115,24 @@
       first + '</div>';
   }
   /* AiMY's read under it, in its voice: when it fills, and where to look. */
-  function trackRead(q, h, ws, sent) {
+  function trackRead(q, h, ws, sent, owed) {
     const gap = h.left - h.need;
+    /* What waits on you comes first, by name: "Nothing needs you here" sat
+       on the cards of the Waiting on you cut (critique, 9 Dec). */
+    if (owed && owed.length) {
+      const c = owed[0];
+      return (owed.length === 1 ? '<b>' + esc(c.name) + '</b>’s ' + esc(lower(STAGE[c.stage].label)) + ' result came in ' + esc(sayWhen(-c.since)) + '; it’s your call.'
+          : '<b>' + plural(owed.length, 'result') + '</b> wait on your call; the oldest, <b>' + esc(c.name) + '</b>’s, came in ' + esc(sayWhen(-c.since)) + '.') + (h.risk ? ' At this pace it fills <b>' + days(-gap) + ' late</b>.' : '');
+    }
     if (h.risk) return 'At this pace it fills <b>' + days(-gap) + ' late</b>.' + (ws ? ' Most people drop after ' + esc(STAGE[ws.from].label) + '; I’d look there first.' : ' I’d push the furthest candidates first.');
     return 'On course' + (gap ? ', <b>' + days(gap) + ' early</b>.' : ', <b>on time</b>.') + (sent ? ' I’m waiting on the client for ' + sent + '.' : ' Nothing needs you here.');
+  }
+  /* The one move AiMY's line points at, on the card itself. */
+  function reqNext(q, h, ws, owed) {
+    if (owed.length) return '<p class="t-acts t-req-next"><button class="s-insight-lnk primary" type="button" data-cand="' + owed[0].id + '">Decide on ' + esc(first(owed[0].name)) + '</button></p>';
+    const stuck = h.risk && ws ? activeOf(q).filter((c) => c.stage === ws.from).length : 0;
+    if (stuck) return '<p class="t-acts t-req-next"><button class="b-ghost" type="button"' + goAttr({ req: q.id, q: ws.from }) + '>Show the ' + stuck + ' still at ' + esc(STAGE[ws.from].label) + '</button></p>';
+    return '';
   }
   function forecastHtml(q, h) {
     const gap = h.left - h.need;
