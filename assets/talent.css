@@ -3011,3 +3011,5 @@ article.b-qcard .b-qcard-role { padding-top: 4px; color: var(--d100); }
 
 /* AiMY UI's Pager (9 Dec): Back and Next 16px apart, as the library sets them. */
 .t-pager .b-pager-go { gap: 16px; }
+/* Under the stage, whether the client has opened the profile (9 Dec): its own line, in the reading ink, not the late amber. */
+.b-qcard .t-trk .t-trk-step .t-trk-t.t-trk-seen { display: block; color: var(--ink-secondary); }

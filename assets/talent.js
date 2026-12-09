@@ -2613,7 +2613,7 @@
         (narrowed && list.length ? '<p class="b-vfoot t-cf-on">Showing ' + (rqQ ? 'the people on ' + esc(rqQ.title) + ', ' + esc(accOf(rqQ).name) : stK ? 'everyone on your open requisitions' : 'everyone') +
           (stK ? ' at the ' + esc(lower(STAGE[stK].label)) + ' now' : '') + (S.find && S.find.trim() ? ' matching “' + esc(S.find.trim()) + '”' : '') + '. ' + clear + '</p>' : '') +
         (cut === 'new' && list.length ? trustCard(list.filter((c) => /^Found on/.test(c.source) && !c.contactOk)) : '') +
-        (selN('sourced') ? batchBar('sourced', '<button class="s-insight-lnk primary" type="button" data-contact-sel>Approve first contact for ' + plural(selN('sourced'), 'person', 'people') + '</button>')
+        (cut === 'new' && selN('sourced') ? batchBar('sourced', '<button class="s-insight-lnk primary" type="button" data-contact-sel>Approve first contact for ' + plural(selN('sourced'), 'person', 'people') + '</button>')
           : cut === 'new' && list.length ? '<p class="t-acts"><button class="b-ghost" type="button" data-sel-all="sourced">Select all ' + list.length + '</button></p>' : '') +
         (list.length ? '<div class="b-grid">' + list.slice(from, to).map((c, i) => '<div class="b-slot" style="--i:' + i + '">' + candCard(c, i) + '</div>').join('') + '</div>' +
           pager(list.length, page, per, 'candidate', (p) => keep({ q: S.q, p: p ? String(p) : undefined }))
@@ -2989,15 +2989,17 @@
        third of the card, its name under its dot so it is never cut, the
        days on a line of their own under the step they are at (amber with
        how long it usually takes once past it). */
-    const li = (cls, label, sub) => '<li class="t-trk-step ' + cls + '"' + (cls.indexOf('is-now') >= 0 ? ' aria-current="step"' : '') + '><span class="t-trk-dot" aria-hidden="true"></span>' +
-      '<span class="t-trk-k">' + label + '</span>' + (sub ? '<span class="t-trk-t">' + sub + '</span>' : '') + '</li>';
+    const li = (cls, label, sub, sub2) => '<li class="t-trk-step ' + cls + '"' + (cls.indexOf('is-now') >= 0 ? ' aria-current="step"' : '') + '><span class="t-trk-dot" aria-hidden="true"></span>' +
+      '<span class="t-trk-k">' + label + '</span>' + (sub ? '<span class="t-trk-t">' + sub + '</span>' : '') + (sub2 ? '<span class="t-trk-t t-trk-seen">' + sub2 + '</span>' : '') + '</li>';
+    /* With the client: whether they have opened the profile yet. */
+    const seen = !c.exit && c.stage === 'sent' && c.sentDay != null ? (c.openDay != null ? 'opened ' + esc(sayWhen(c.openDay)) : 'not opened yet') : '';
     /* Full width (Engy, 6 Nov): the first dot on the card's left edge, the
        last on its right, one line between them, solid to where they are. */
     const n = 1 + 1 + (c.exit || !nx ? 0 : 1);
     const steps = '<ol class="t-trk is-fit' + (late ? ' tone-warn' : '') + '" style="--n:' + n + ';--walked:' + (1 / (n - 1)) + '" aria-label="' + esc('Where they are on ' + reqOf(c).title) + '">' +
       (prev ? li('is-done', esc(name(prev))) : li('is-start', 'Start')) +
       (c.exit ? li('is-out', esc(EXIT[c.exit].label), 'at ' + esc(name(c.stage)))
-        : li('is-now', esc(name(c.stage)), days(c.since) + (late ? ', usually ' + days(STAGE[c.stage].exp) : ''))) +
+        : li('is-now', esc(name(c.stage)), days(c.since) + (late ? ', usually ' + days(STAGE[c.stage].exp) : ''), seen)) +
       (nx ? li('', esc(name(nx))) : '') + '</ol>';
     return '<div class="t-prog t-trk-wrap" title="' + esc((c.exit ? EXIT[c.exit].label + ' ' + exitAt(c) : STAGE[c.stage].label + ', ' + days(c.since) + (late ? ', usually ' + days(STAGE[c.stage].exp) : '')) + ', stage ' + (cur + 1) + ' of ' + t.length) + '">' + steps + '</div>';
   }
@@ -3040,7 +3042,10 @@
     const owedTell = c.exit && c.told === false && (isRec() || isHR());
     if (owedTell) special = foot('<span class="b-kind">' + (c.since >= TELL_DAYS ? 'Past the ' + TELL_DAYS + '-day limit' : 'Tell them by ' + esc(sayDay(TELL_DAYS - c.since))) + '</span>',
       '<button class="s-insight-lnk primary" type="button" data-tell="' + c.id + '">Send the answer</button>');
-    const pick1 = !c.exit && c.stage === 'sourced' && !c.contactOk && (isRec() || isHR());
+    /* The box picks people for "Approve first contact", which lives on the
+       First contact cut; on All it sat beside "Found on the web" with no
+       reason given (9 Dec, Engy), so on Candidates it shows on that cut only. */
+    const pick1 = !c.exit && c.stage === 'sourced' && !c.contactOk && (isRec() || isHR()) && (S.on !== 'cands' || S.q === 'new');
     /* One Tag per card, the fit (Engy, 6 Nov): the stage line already names
        the stage and "Applied before" already says they are returning, so
        neither repeats as a Tag. The client, who has no stage line, keeps
@@ -3085,7 +3090,10 @@
          reads, or when it cannot, the card says so instead. A client keeps
          AiMY's sentence: the counts carry our own interviews' doubts. */
       (isClient() || UI.read ? whySay(c) : mustLine(c)) +
-      (c.stage === 'sent' || (isClient() && c.exit === 'clientno') ? sendout(c) : '') +
+      /* The sendout strip stays the client's; on our cards the one fact it
+         added, whether the client opened the profile, sits under the stage
+         (9 Dec, Engy: two progress lines on one card). */
+      (isClient() && (c.stage === 'sent' || c.exit === 'clientno') ? sendout(c) : '') +
       /* The track sits last, on the card's floor above the foot, so it is at
          the same height on every card in a row (Engy, 6 Nov). */
       prog +
