@@ -2218,6 +2218,9 @@ article.b-qcard .b-qcard-role { padding-top: 4px; color: var(--d100); }
 /* Select many, act once: the bar stays in view while you pick down the list,
    never over it mid-screen. Flush with the top of the scrolling page (its
    24px padding), so no row peeks out above it. */
+/* Candidates' own bar too (critique, 9 Dec): it scrolled away under the
+   Trust and law card while Found by AiMY's stayed. */
+.t-cands > .t-batch { position: sticky; top: -24px; z-index: 5; margin: 0 0 12px; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28); }
 [aria-label="What I found"] .t-batch { position: sticky; top: -24px; z-index: 5; margin: 0 0 12px; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28); }
 /* Results beside the search when the page has room for both. */
 @container (max-width: 640px) {

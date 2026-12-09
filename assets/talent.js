@@ -2543,13 +2543,17 @@
     /* The search and the requisition ride on every link on this page. */
     const keep = (o) => goAttr(Object.assign({ on: 'cands', rq: S.rq, find: S.find, st: stK || undefined }, o));
     const narrowed = !!(rqQ || S.find || stK);
-    const reqsIn = mine().map((q) => ({ q: q, n: everyone.concat(owedAll).filter((c) => c.req === q.id).length })).filter((x) => x.n);
+    /* Counted from the same people as the cuts (critique, 9 Dec): the menu
+       said 45 against the All chip's 37, and four of its requisitions opened
+       on nobody, because it also counted the people owed an answer. */
+    const pool = everyone.filter((c) => (!stK || c.stage === stK) && candHit(c, S.find));
+    const reqsIn = mine().map((q) => ({ q: q, n: pool.filter((c) => c.req === q.id).length })).filter((x) => x.n);
     const clear = '<button class="t-inline-link" type="button" data-cfclear>Show everyone</button>';
     /* YOUR CANDIDATES, SAID (7 Dec): with Found by AiMY over them, your own
        list gets its own head, so its cuts never read as the found people's. */
     const found = findFound() + rvResults();
     return '<div class="s-home">' +
-      '<section class="s-block s-block-wide">' +
+      '<section class="s-block s-block-wide t-cands">' +
         /* TWO ROWS (Engy, 6 Nov): the title with its tools on the right, as
            Sales puts its find box in the list head, then the cuts. The
            sentence went: its numbers are on the cuts, and the picker says how
@@ -2562,9 +2566,9 @@
             '<input type="search" data-find value="' + esc(S.find || '') + '" placeholder="Find a name, a skill or a requisition" spellcheck="false" aria-label="Find a name, a skill or a requisition">' +
             (S.find ? '<button class="t-find-clear" type="button" data-find-clear aria-label="Clear search">' + svg('x', 12) + '</button>' : '') + '</div>' +
           '<span class="b-menu-wrap"><button class="t-rq-btn" type="button" data-pickopen="rqMenu" aria-haspopup="menu" aria-expanded="false">' +
-            '<span class="t-rq-label">' + esc(rqQ ? rqQ.title + ', ' + accOf(rqQ).name : 'All ' + plural(myOpen().length, 'requisition')) + '</span>' + svg('down', 14) + '</button>' +
+            '<span class="t-rq-label">' + esc(rqQ ? rqQ.title + ', ' + accOf(rqQ).name : 'All ' + plural(reqsIn.length, 'requisition')) + '</span>' + svg('down', 14) + '</button>' +
             '<div class="b-menu" id="rqMenu" role="menu" hidden><span class="b-menu-cap">Requisition</span>' +
-              '<button class="b-menu-item" type="button" role="menuitem" data-rq=""' + (rqQ ? '' : ' aria-current="true"') + '><span class="b-menu-name">All requisitions</span><span class="tel-menu-cc">' + everyone.concat(owedAll).length + '</span></button>' +
+              '<button class="b-menu-item" type="button" role="menuitem" data-rq=""' + (rqQ ? '' : ' aria-current="true"') + '><span class="b-menu-name">All requisitions</span><span class="tel-menu-cc">' + pool.length + '</span></button>' +
               reqsIn.map((x) => '<button class="b-menu-item" type="button" role="menuitem" data-rq="' + x.q.id + '"' + (rqQ === x.q ? ' aria-current="true"' : '') + '>' +
                 '<span class="t-rq-item"><span class="b-menu-name">' + esc(x.q.title) + '</span><span class="t-crow-sub">' + esc(accOf(x.q).name) + '</span></span><span class="tel-menu-cc">' + x.n + '</span></button>').join('') +
             '</div></span>' +
@@ -2584,8 +2588,8 @@
         (narrowed && list.length ? '<p class="b-vfoot t-cf-on">Showing ' + (rqQ ? 'the people on ' + esc(rqQ.title) + ', ' + esc(accOf(rqQ).name) : stK ? 'everyone on your open requisitions' : 'everyone') +
           (stK ? ' at the ' + esc(lower(STAGE[stK].label)) + ' now' : '') + (S.find && S.find.trim() ? ' matching “' + esc(S.find.trim()) + '”' : '') + '. ' + clear + '</p>' : '') +
         (cut === 'new' && list.length ? trustCard(list.filter((c) => /^Found on/.test(c.source) && !c.contactOk)) : '') +
-        (cut === 'new' && list.length ? (selN('sourced') ? batchBar('sourced', '<button class="s-insight-lnk primary" type="button" data-contact-sel>Approve first contact for ' + plural(selN('sourced'), 'person', 'people') + '</button>')
-            : '<p class="t-acts"><button class="b-ghost" type="button" data-sel-all="sourced">Select all ' + list.length + '</button></p>') : '') +
+        (selN('sourced') ? batchBar('sourced', '<button class="s-insight-lnk primary" type="button" data-contact-sel>Approve first contact for ' + plural(selN('sourced'), 'person', 'people') + '</button>')
+          : cut === 'new' && list.length ? '<p class="t-acts"><button class="b-ghost" type="button" data-sel-all="sourced">Select all ' + list.length + '</button></p>' : '') +
         (list.length ? '<div class="b-grid">' + list.slice(from, to).map((c, i) => '<div class="b-slot" style="--i:' + i + '">' + candCard(c, i) + '</div>').join('') + '</div>' +
           '<div class="b-pager"><span class="b-vfoot">' + (from + 1) + '–' + to + ' of ' + plural(list.length, 'candidate') + ' · page ' + (page + 1) + ' of ' + pages + '</span>' +
             '<span class="b-pager-go">' + (page > 0 ? '<button class="s-inline-btn" type="button"' + keep({ q: S.q, p: page > 1 ? String(page - 1) : undefined }) + '>Previous ' + per + '</button>' : '') +
@@ -3396,7 +3400,7 @@
       'AiMY’s read of the CV' + (heard ? ' and the interviews' : '') + ', against the must-haves');
   }
   /* The fit verdict as a library Tag: the state's name, both words capitalised. */
-  const fitVerdict = (met, part) => met >= 2 ? ['Strong Fit', 'ok'] : met || part ? ['Partly Fits', 'warn'] : ['Not Shown Yet', 'neutral'];
+  const fitVerdict = (met, part) => met >= 2 ? ['Strong fit', 'ok'] : met || part ? ['Partly fits', 'warn'] : ['No must-haves shown', 'neutral'];
   /* AiMY UI's AimyNote (Sales's .b-aimy): the mark, one sentence, where it
      came from, read as AiMY's by a screen reader. */
   const aimyNote = (inner, from, title) => '<div class="b-aimy t-fit"' + (title ? ' title="' + esc(title) + '"' : '') + '>' +
@@ -7677,7 +7681,7 @@
         (sid ? '<button class="b-ghost t-ss-saved" type="button" aria-pressed="true" data-search-del="' + sid + '">' + svg('check', 13) + ' Saved search</button>' +
             '<button class="b-ghost" type="button" data-rv-share="search|' + sid + '">Share</button>'
           : '<button class="b-ghost" type="button" data-find-save>Save this search</button>') +
-        '<button class="b-ghost" type="button" data-find-clear>Clear</button></div></div>' +
+        '<button class="b-ghost" type="button" data-found-clear>Clear</button></div></div>' +
       sourcingCard()) + '</div>';
   }
   /* The draft, or a saved shortlist (`?on=draft&list=`). */
@@ -11670,7 +11674,7 @@
 
   /* A move, with its own Undo. The stage only goes forward here; Undo puts
      back exactly the fields it changed. */
-  function move(c, to, extra) {
+  function move(c, to, extra, review) {
     const was = { stage: c.stage, since: c.since, meet: c.meet, fb: c.fb, maxAt: c.maxAt, exit: c.exit, nudged: c.nudged,
       sentDay: c.sentDay, openDay: c.openDay, decideDay: c.decideDay, writeup: c.writeup || null, took: c.took || {} };
     const q = reqOf(c);
@@ -11690,7 +11694,7 @@
     /* AiMY books the next interview inside the interviewer's free slots and
        tells the candidate from the booking (do and notify). */
     const tpl = tplFor(to);
-    const iv = MEETS[to] ? make('ivs', { id: uid('iv'), cand: c.id, stage: to, day: 2, slot: fields.slot, by: interviewerFor(q, to), mode: 'person',
+    const iv = MEETS[to] && !review ? make('ivs', { id: uid('iv'), cand: c.id, stage: to, day: 2, slot: fields.slot, by: interviewerFor(q, to), mode: 'person',
       status: 'booked', ratings: null, notes: null, verdict: null, recording: null, tpl: tpl ? tpl.id : null }) : null;
     const o = offerOf(c);
     const oWas = o ? { status: o.status, joinDay: o.joinDay } : null;
@@ -11703,7 +11707,8 @@
       write(c, was); if (iv) unmake('ivs', iv); if (o) put('offers', o, oWas); unmake('events', e); untell(n); paint();
       toast('Put back', null, c.name + ' is at ' + lower(STAGE[was.stage].label) + ' again.');
     },
-      MEETS[to] ? 'I booked it for ' + sayDay(2) + ' with ' + interviewerFor(q, to) + ' and told them from the booking.'
+      MEETS[to] && review ? 'Pick the time in the booking. Nothing goes to ' + first(c.name) + ' until you send the invite.'
+        : MEETS[to] ? 'I booked it for ' + sayDay(2) + ' with ' + interviewerFor(q, to) + ' and told them from the booking.'
         : to === 'sent' ? 'Sent to ' + accOf(q).name + '. They will be asked once, and nudged if they go quiet.'
         : to === 'offer' ? 'Prepare the offer from their card.' : to === 'assess' ? 'Send the assessment from their card.' : null);
   }
@@ -12007,7 +12012,7 @@
     if ((el = at('[data-find-for]'))) { findChat(val('data-find-for'), ''); return; }
     if ((el = at('[data-find-list]'))) { findList(); return; }
     if ((el = at('[data-find-stop]'))) { findStop(); return; }
-    if ((el = at('[data-find-clear]'))) { const was = FIND.bg; FIND.bg = null; paint(); toast('Results cleared', () => { FIND.bg = was; paint(); }); return; }
+    if ((el = at('[data-found-clear]'))) { const was = FIND.bg; FIND.bg = null; paint(); toast('Results cleared', () => { FIND.bg = was; paint(); }); return; }
     if ((el = at('[data-find-flag]'))) { const i = Number(val('data-find-flag')); FIND.flagOpen = FIND.flagOpen === i ? null : i; paint(); return; }
     if ((el = at('[data-find-flagwhy]'))) { const p = two('data-find-flagwhy'); flagFind(Number(p[0]), p[1]); return; }
     if ((el = at('[data-find-save]'))) { saveSearch(); return; }
@@ -12229,6 +12234,7 @@
       const p = el.getAttribute('data-move').split('|'), c = DB.byId[p[0]];
       /* A profile goes to a client with its write-up, read and approved first. */
       if (p[1] === 'sent' && !isClient()) { wuChat(c, S.on === 'decide' ? { on: 'decide', q: S.q } : null); return; }
+      if (MEETS[p[1]] && !isClient()) { move(c, p[1], { meet: null }, true); bookChat(c); return; }
       move(c, p[1]); return;
     }
     if ((el = at('[data-wu-send]'))) {
