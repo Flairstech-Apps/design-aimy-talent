@@ -2167,14 +2167,11 @@
        reading; callbacks are the Call tile and the Interactions reading;
        what I did is the strip on Interactions. Every number still opens
        the people it counts. */
-    /* The replies only you can answer (pay, a "no"): each name opens its conversation. */
+    /* The replies only you can answer and first contact waiting on your yes
+       are cards in What I noticed for you again (10 Dec), so the brief does
+       not say them twice; it only points there when they are all there is. */
     const held = isRec() && connectOn() ? aiNeeds().filter((x) => x.held) : [];
-    if (held.length) {
-      const what = (x) => x.x.hand === 'Asked about pay' ? 'asked about pay' : x.x.hand === 'Said no' ? 'said no' : 'needs another time';
-      lines.push(listSay(held.map((x) => n(esc(x.c.name), goAttr({ on: 'calls', th: x.c.id })) + ' ' + what(x))) + ' on WhatsApp. Only you can answer; I said you’ll reply today.');
-    }
-    const fc = queue().filter((c) => queueCut(c) === 'new');
-    if (fc.length) lines.push(n(plural(fc.length, 'person', 'people'), goAttr({ on: 'cands', q: 'new' })) + ' ' + (fc.length === 1 ? 'is' : 'are') + ' waiting on your yes for first contact.');
+    const fc = queue().filter((c) => c.stage === 'sourced' && !c.contactOk);
     /* Missed calls and WhatsApp replies each open their own part of the inbox. */
     const miss = missed().length, waN = waOwed().length;
     if (miss + waN) lines.push(listSay([
@@ -2183,6 +2180,7 @@
     /* With nothing else needing you, the results waiting lead. */
     if (!lines.length) lines.push(d.length
       ? 'I have ' + n(plural(d.length, 'result'), ' data-start="decide"') + ' waiting on your call; the oldest has waited <b>' + days(oldest.since) + '</b>.'
+      : held.length || fc.length ? 'What needs you is in the cards below.'
       : 'Nothing needs you right now.');
     const ready = d.filter((c) => c.stage === 'tech' && reqOf(c).tpl !== 'internal');
     const starts = [
@@ -2400,9 +2398,85 @@
     setTimeout(() => { fl.remove(); btn.style.visibility = ''; btn.classList.remove('is-armed'); then(); }, 420);
   }
   const listSay = (l) => l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1] : l[0] || '';
+  /* WHAT I NOTICED, BACK (10 Dec, Engy: "i want the cards in the home page back").
+     Restored as they were before 9 Dec; the brief no longer repeats the two
+     they say in full (the replies only you can answer, first contact). */
+  function todayInsights() {
+    const out = [], open = myOpen(), on = (c) => !!c && open.indexOf(reqOf(c)) >= 0;
+    /* Results waiting on your call and today's interviews are the briefing's
+       own lines and the Decide tile above; they came off here on 5 Nov so
+       each fact is said once on the page. */
+    /* First contact waiting on your yes (standalone: approval queue). */
+    const fc = queue().filter((c) => c.stage === 'sourced' && !c.contactOk);
+    if (fc.length) {
+      const reqs = open.filter((q) => fc.some((c) => c.req === q.id)), wa = fc.filter(waAuto).length;
+      out.push(insightRow({ ws: 'staged', wsSay: 'Waiting on your yes',
+        say: 'I found <b>' + plural(fc.length, 'person', 'people') + '</b> for first contact on ' + plural(reqs.length, 'requisition') + ', and they are waiting on your yes. ' + (connectOn() ? '<b>' + wa + '</b> opted in to WhatsApp, so I’ll email the rest.' : 'I’ll email each of them.'),
+        q: 'Who is waiting on first contact?',
+        a: '<p>' + reqs.map((q) => '<b>' + esc(q.title) + '</b>: ' + esc(listSay(fc.filter((c) => c.req === q.id).map((c) => c.name))) + '.').join('<br>') + ' Once you approve, I’ll send each one short message naming the role, nothing about pay.</p>',
+        acts: [{ label: 'Open them', go: { on: 'cands', q: 'new' }, primary: true }] }));
+    }
+    /* Screening on the busiest requisition (standalone: lanes, not a ranking). */
+    const early = (q, c) => rank(q, c.stage) <= rank(q, 'phone');
+    const pick = open.map((q) => ({ q: q, l: activeOf(q).filter((c) => early(q, c)) })).sort((a, b) => b.l.length - a.l.length)[0];
+    if (pick && pick.l.length >= 3) {
+      const all = (c) => c.ev.every((e) => e === 'm'), unk = (c) => c.ev.filter((e) => e === 'n').length * 2 > c.ev.length;
+      const strong = pick.l.filter(all), info = pick.l.filter((c) => !all(c) && unk(c)), talk = pick.l.filter((c) => !all(c) && !unk(c));
+      out.push(insightRow({ ws: 'recommended', wsSay: 'My read',
+        say: 'I read the ' + plural(pick.l.length, 'application') + ' on <b>' + esc(pick.q.title) + '</b>: ' +
+          (strong.length ? '<b>' + strong.length + '</b> show every must-have, ' : 'none shows every must-have yet, ') + '<b>' + talk.length + '</b> answer half or more, and <b>' + info.length + '</b> leave most unknown.',
+        q: 'Where do the ' + pick.q.title + ' applications stand?',
+        a: '<p>' + (strong.length ? '<b>Every must-have shown:</b> ' + esc(listSay(strong.map((c) => c.name))) + '.<br>' : '') +
+          (talk.length ? '<b>Worth a conversation:</b> ' + esc(listSay(talk.map((c) => c.name))) + '.<br>' : '') +
+          (info.length ? '<b>Needs info:</b> ' + esc(listSay(info.map((c) => c.name))) + '. The CV is silent on most of what matters, which is not a no.' : '') + '</p>',
+        acts: [{ label: 'Open them', go: { on: 'cands', rq: pick.q.id }, primary: true }] }));
+    }
+    /* What is on the careers page (standalone: published on the website). */
+    const off = open.filter((q) => !q.published);
+    out.push(insightRow({ ws: 'detected', wsSay: 'Careers page',
+      say: 'I see <b>' + (open.length - off.length) + ' of ' + open.length + '</b> open requisitions on the careers page.' + (off.length ? ' ' + esc(off[0].title) + (off.length > 1 ? ' and ' + plural(off.length - 1, 'other') + ' stay' : ' stays') + ' off, since off is the default.' : ''),
+      q: 'Which requisitions are off the careers page?',
+      a: '<p>' + (off.length ? off.map((q) => '<b>' + esc(q.title) + '</b>, ' + esc(accOf(q).name)).join('<br>') + '<br>Off is the default; a client-linked replacement usually stays off.' : 'Every open requisition is on the careers page.') + '</p>',
+      acts: [{ label: 'Open requisitions', go: { on: 'reqs' }, primary: true }] }));
+    /* The reports' story, in one line, its chapters behind the question. */
+    const sto = deskStory();
+    if (sto && sto.chapters.length) out.push(insightRow({ ws: 'detected', wsSay: 'From your reports',
+      say: 'I read your reports: ' + sto.head,
+      q: 'What do my reports say?',
+      a: '<p>' + sto.chapters.map((c) => '<b>' + esc(c.cap) + '.</b> ' + esc(c.title) + '.').join('<br>') + '</p>',
+      acts: [{ label: 'Open the reports', go: { on: 'reports' }, primary: true }] }));
+    /* What AiMY did without asking (standalone: the closing line). */
+    const booked = DB.ivs.filter((v) => v.status === 'booked' && on(DB.byId[v.cand])).length;
+    const tests = DB.sends.filter((x) => x.status === 'sent' && on(DB.byId[x.cand])).length;
+    /* the replies it held for you: pay and a "no" (11 Nov) */
+    const held = isRec() && connectOn() ? aiNeeds().filter((x) => x.held) : [];
+    if (held.length) out.push(insightRow({ ws: 'detected', wsSay: 'Needs you today',
+      say: held.length === 1 ? '<b>' + esc(held[0].c.name) + '</b> ' + (held[0].x.hand === 'Asked about pay' ? 'asked about pay' : 'said no') + ' on WhatsApp. I told them you’ll reply today, and my draft is on the thread.'
+        : '<b>' + plural(held.length, 'person', 'people') + '</b> wrote what only you can answer. I told each you’ll reply today; my drafts are on the threads.',
+      q: 'Why didn’t you answer them?',
+      a: '<p>' + held.map((x) => '<b>' + esc(x.c.name) + '</b>: ' + esc(lower(x.x.hand)) + ' (' + esc(ampm(x.m.time)) + ')').join('; ') + '. Pay and a “no” go to a person, so I sent only a holding reply and left you a brief with what you need to know.</p>',
+      acts: [{ label: held.length === 1 ? 'Open the thread' : 'Open Interactions', go: held.length === 1 ? { on: 'calls', th: held[0].c.id } : { on: 'calls' }, primary: true }] }));
+    /* and the WhatsApp replies it answered on its own (10 Nov) */
+    const did = isRec() ? waAiDone() : [];
+    if (booked + tests + did.length) out.push(insightRow({ ws: 'completed', wsSay: 'I did this for you',
+      say: 'Under rules a person approved, I ' + [booked ? 'booked <b>' + plural(booked, 'interview') + '</b> with their kits' : null, tests ? 'sent <b>' + plural(tests, 'assessment') + '</b>' : null,
+        did.length ? 'answered <b>' + plural(did.length, 'WhatsApp reply', 'WhatsApp replies') + '</b>' : null].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' and $1') + '. You can undo each one.',
+      q: 'What did you do without asking me?',
+      a: '<p>' + (booked ? 'I booked ' + plural(booked, 'interview') + ' inside the interviewers’ free slots and sent each its kit' + (tests ? '; I sent ' + plural(tests, 'assessment') + ' from the link on the requisition' : '') + '. ' : '') +
+        (did.length ? 'On WhatsApp: ' + did.map((x) => '<b>' + esc(x.c.name) + '</b>, ' + esc(lower(aiDid(x))) + ' (' + esc(ampm(x.rec.at)) + ')').join('; ') + '. ' : '') +
+        'Nothing reached a candidate outside the rules your HR Manager set, and you can undo each one from the record or thread it sits on.</p>',
+      acts: did.length ? [{ label: 'Open Interactions', go: { on: 'calls' }, primary: true }] : undefined }));
+    return out;
+  }
   function homePage() {
     const owed = untold();
     const late = owed.filter((c) => c.since >= TELL_DAYS);
+    const ins = todayInsights();
+    const noticed = ins.length ? '<section class="s-block s-block-wide" aria-label="What I noticed for you">' +
+        '<div class="s-camp-list-head"><h2 class="s-block-h">What I noticed for you</h2>' +
+          '<span class="s-block-say">ask me about any of them, and I’ll show you the record behind it</span></div>' +
+        '<div class="t-insights">' + ins.join('') + '</div>' +
+      '</section>' : '';
     /* The briefing, then Not told yet. What I noticed folded into the
        briefing (critique, 9 Dec): what needs you became its lines, and the
        FYIs live on the pages they are about. */
@@ -2410,7 +2484,7 @@
     const names = owed.map((c) => owed.filter((o) => first(o.name) === first(c.name)).length > 1 ? c.name : first(c.name));
     const toAll = names.length > 3 ? names.slice(0, 2).join(', ') + ' and ' + plural(names.length - 2, 'other') : listSay(names);
     return '<div class="s-home">' +
-      topBrief() +
+      topBrief() + noticed +
       (owed.length ? '<section class="s-block s-block-wide" id="notToldYet" aria-label="Not told yet">' +
         '<div class="s-camp-list-head"><h2 class="s-block-h">Not told yet</h2>' +
           '<span class="s-block-say">' + plural(owed.length, 'person', 'people') + ' owed an answer · ' + (late.length ? late.length + ' past the ' + TELL_DAYS + '-day limit' : 'all inside the ' + TELL_DAYS + '-day limit') + '</span></div>' +
